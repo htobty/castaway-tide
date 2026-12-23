@@ -6,6 +6,8 @@ var font: Font
 var num_font: Font
 var current_prompt: Dictionary = {}
 var build_mode: bool = false
+var demolish_mode: bool = false
+var demolish_target_pos: Vector2 = Vector2.INF
 var anim_time: float = 0.0
 
 var _popups: Array = [] # {pos: Vector2, tex: Texture2D, text: String, col: Color, age: float, dur: float}
@@ -120,8 +122,33 @@ func spawn_burst(kind: String, wx: float, wz: float) -> void:
 
 func spawn_step_ripple(wx: float, wz: float, in_water: bool) -> void:
 	var wy: float = maxf(TerrainData.sample_height(wx, wz), sim.tide_height if sim != null else 0.0)
-	var col: Color = Color(0.85, 0.98, 1.0, 0.55) if in_water else Color(0.76, 0.66, 0.44, 0.32)
-	_ripples.append({"pos": TerrainData.world_to_25d(wx, wy, wz), "col": col, "max_r": 24.0 if in_water else 12.0, "age": 0.0, "dur": 0.55})
+	var base_p: Vector2 = TerrainData.world_to_25d(wx, wy, wz)
+	if in_water:
+		_ripples.append({"pos": base_p, "col": Color(0.85, 0.98, 1.0, 0.62), "max_r": 26.0, "age": 0.0, "dur": 0.58})
+		for _i in range(4):
+			var ang: float = randf_range(-PI * 0.88, -PI * 0.12)
+			var spd: float = randf_range(32.0, 72.0)
+			_particles.append({
+				"pos": base_p + Vector2(randf_range(-6.0, 6.0), -2.0),
+				"vel": Vector2(cos(ang) * spd, sin(ang) * spd),
+				"col": Color(0.86, 0.98, 1.0, 0.85),
+				"size": randf_range(2.2, 3.8),
+				"age": 0.0,
+				"dur": randf_range(0.28, 0.45),
+				"grav": 180.0,
+			})
+	else:
+		_ripples.append({"pos": base_p, "col": Color(0.72, 0.60, 0.38, 0.48), "max_r": 16.0, "age": 0.0, "dur": 0.62})
+		for _i in range(4):
+			_particles.append({
+				"pos": base_p + Vector2(randf_range(-8.0, 8.0), randf_range(-2.0, 2.0)),
+				"vel": Vector2(randf_range(-22.0, 22.0), randf_range(-34.0, -14.0)),
+				"col": Color(0.92, 0.85, 0.68, 0.78),
+				"size": randf_range(3.6, 5.6),
+				"age": 0.0,
+				"dur": randf_range(0.36, 0.56),
+				"grav": -14.0,
+			})
 
 
 func spawn_wake_ripple(wx: float, wz: float) -> void:
@@ -326,8 +353,15 @@ func _draw() -> void:
 			var col: Color = Color(0.66, 0.24, 0.18, alpha) if is_neg else Color(0.18, 0.15, 0.12, alpha)
 			draw_string(f_n, Vector2(text_x, base_p.y + 4.5), pop["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
 
+	# 4b. Pulsing coral-red target ring when hovering a building in demolish mode
+	if sim.end_state == "Playing" and demolish_mode and demolish_target_pos != Vector2.INF:
+		var dp: float = 0.5 + 0.5 * sin(anim_time * 7.5)
+		var drx: float = 52.0 + dp * 6.0
+		_draw_ellipse_ring(demolish_target_pos, drx + 4.0, (drx + 4.0) * TerrainData.OBLIQUE_Y, Color(0.95, 0.34, 0.28, 0.28 + dp * 0.22), 7.0)
+		_draw_ellipse_ring(demolish_target_pos, drx, drx * TerrainData.OBLIQUE_Y, Color(0.98, 0.38, 0.30, 0.88), 2.8)
+
 	# 5. Diegetic World-Space Frosted-Ivory Capsule + Coastal-Teal Circular [E] Keycap
-	if sim.end_state == "Playing" and not build_mode and not current_prompt.is_empty() and current_prompt.has("wx"):
+	if sim.end_state == "Playing" and not build_mode and not demolish_mode and not current_prompt.is_empty() and current_prompt.has("wx"):
 		var wx: float = float(current_prompt["wx"])
 		var wz: float = float(current_prompt["wz"])
 		var wy: float = float(current_prompt.get("wy", 1.2))

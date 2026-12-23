@@ -122,7 +122,7 @@ class VitalsBadgesWidget:
 		if wound_v > 1.0:
 			cond_parts.append("伤 %d" % int(round(wound_v)))
 		if sim.cozy_mode:
-			cond_parts.append("✦ 悠闲")
+			cond_parts.append("★ 悠闲")
 		var cond_txt: String = "  ·  ".join(cond_parts)
 		var c_font: Font = f_serif if (sim.cozy_mode or wet_v > 5.0 or wound_v > 1.0) else f_num
 		var tw_c: float = c_font.get_string_size(cond_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x

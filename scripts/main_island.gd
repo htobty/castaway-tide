@@ -52,6 +52,7 @@ var _anim_time: float = 0.0
 var _capture_dir: String = ""
 var _capture_running: bool = false
 var _last_bgm_id: String = ""
+var _audio_unlocked: bool = false
 
 
 func _ready() -> void:
@@ -348,6 +349,8 @@ func _connect_hud_signals() -> void:
 			audio_synth.play_sfx("warn")
 	)
 	hud.continue_game_requested.connect(func() -> void:
+		_audio_unlocked = true
+		audio_synth.ensure_playing()
 		var sid: int = 0 if bool(SaveManager.get_slot_summary(0, hud.save_dir_override).get("exists", false)) else 1
 		var lr: Dictionary = SaveManager.load_slot(sim, sid, hud.save_dir_override)
 		if lr["ok"]:
@@ -373,6 +376,8 @@ func _connect_hud_signals() -> void:
 		_rebuild_entity_caches()
 	)
 	hud.start_game_requested.connect(func() -> void:
+		_audio_unlocked = true
+		audio_synth.ensure_playing()
 		audio_synth.play_sfx("pickup")
 	)
 
@@ -559,10 +564,52 @@ func _trigger_interact() -> void:
 		audio_synth.play_sfx("warn")
 
 
+func _input(event: InputEvent) -> void:
+	if _capture_running:
+		return
+	if not _audio_unlocked and audio_synth != null and ((event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed)):
+		_audio_unlocked = true
+		audio_synth.ensure_playing()
+	if hud.is_title_visible() or sim.end_state != "Playing":
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
+		hud.toggle_modal("inventory")
+		build_mode = false
+		demolish_mode = false
+		_click_target_xz = Vector2.INF
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _capture_running or hud.is_title_visible():
 		return
+	if sim.end_state != "Playing":
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+			audio_synth.toggle_mute()
+			SaveManager.save_audio_prefs(audio_synth.get_volumes(), hud.save_dir_override)
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if hud.is_any_modal_open():
+			match event.keycode:
+				KEY_ESCAPE:
+					hud.close_all_modals()
+					build_mode = false
+					demolish_mode = false
+					_click_target_xz = Vector2.INF
+				KEY_I:
+					hud.toggle_modal("inventory")
+				KEY_B:
+					hud.toggle_modal("build")
+				KEY_G:
+					hud.toggle_modal("chart")
+				KEY_L:
+					hud.toggle_modal("fleet")
+				KEY_H, KEY_J:
+					hud.toggle_modal("handbook")
+				KEY_M:
+					audio_synth.toggle_mute()
+					SaveManager.save_audio_prefs(audio_synth.get_volumes(), hud.save_dir_override)
+			return
 		match event.keycode:
 			KEY_TAB, KEY_I:
 				hud.toggle_modal("inventory")
@@ -622,6 +669,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				demolish_mode = false
 				_click_target_xz = Vector2.INF
 	elif event is InputEventMouseButton and event.pressed:
+		if hud.is_any_modal_open():
+			return
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			cam_zoom = clampf(cam_zoom + 0.12, 0.50, 2.2)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -629,17 +678,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_RIGHT and (build_mode or demolish_mode):
 			build_mode = false
 			demolish_mode = false
-		elif event.button_index == MOUSE_BUTTON_LEFT and not hud.is_any_modal_open():
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if hud.is_point_over_hud(hud.get_global_mouse_position()):
+				return
 			if hud._audio_popover != null and hud._audio_popover.visible:
 				hud.toggle_audio_popover(0)
-			var click_xz: Vector2 = TerrainData.screen_world_to_xz(get_global_mouse_position())
+			var click_xz: Vector2 = TerrainData.screen_world_to_xz_elevated(get_global_mouse_position())
 			if build_mode:
+				ghost_xz = click_xz
 				var r: Dictionary = sim.try_place_building(build_type, ghost_xz)
 				_drain_fx_events()
 				if not r["ok"]:
 					audio_synth.play_sfx("warn")
-				if r["ok"] and build_type == "SignalBeacon":
+				elif build_type in ["Raft", "SignalBeacon", "ArchipelagoMonument", "CrewBarracks", "SeafoodKitchen", "CargoWarehouse"]:
 					build_mode = false
+				else:
+					var bdef_chk: Dictionary = ItemDatabase.get_building(build_type)
+					if not bdef_chk.is_empty() and not bool(sim.resolve_reqs(bdef_chk["costs"], bdef_chk["tags"]).get("ok", false)):
+						build_mode = false
 			elif demolish_mode:
 				var target_b: Dictionary = sim.find_building_at(click_xz, 3.0)
 				if target_b.is_empty():
@@ -654,17 +710,24 @@ func _unhandled_input(event: InputEvent) -> void:
 				var pr: Dictionary = sim.get_nearest_prompt()
 				if not pr.is_empty() and pr.has("wx") and click_xz.distance_to(Vector2(float(pr["wx"]), float(pr["wz"]))) <= 3.8:
 					_trigger_interact()
-				elif (sim.in_raft and TerrainData.is_sailable(click_xz.x, click_xz.y, sim.tide_height)) or (not sim.in_raft and (TerrainData.is_walkable(click_xz.x, click_xz.y, sim.tide_height) or sim.is_on_wooden_pier(click_xz))):
+				else:
 					var fog_c: Dictionary = sim.can_enter_position(click_xz)
 					if not bool(fog_c.get("ok", true)):
 						sim.set_toast(String(fog_c.get("msg", "")), true)
 						audio_synth.play_sfx("warn")
-					else:
+					elif sim.in_raft and TerrainData.is_sailable(click_xz.x, click_xz.y, sim.tide_height):
 						_click_target_xz = click_xz
 						_auto_interact_on_arrive = _has_interactable_near(click_xz)
 						fx_layer.show_move_target(click_xz.x, click_xz.y)
+					elif not sim.in_raft:
+						var has_int: bool = _has_interactable_near(click_xz)
+						var dest: Vector2 = click_xz if sim.is_on_foot_accessible(click_xz) else sim.find_walkable_approach(click_xz)
+						if dest != Vector2.INF:
+							_click_target_xz = dest
+							_auto_interact_on_arrive = has_int
+							fx_layer.show_move_target(dest.x, dest.y)
 	elif event is InputEventMouseMotion and build_mode:
-		ghost_xz = TerrainData.screen_world_to_xz(get_global_mouse_position())
+		ghost_xz = TerrainData.screen_world_to_xz_elevated(get_global_mouse_position())
 
 
 func _has_interactable_near(xz: Vector2) -> bool:
@@ -740,6 +803,9 @@ func _process(delta: float) -> void:
 				target_pos += Vector2(randf_range(-3.6, 3.6), randf_range(-2.6, 2.6))
 			cam.position = cam.position.lerp(target_pos, clampf(delta * 8.0, 0.0, 1.0))
 			cam.zoom = cam.zoom.lerp(Vector2(cam_zoom, cam_zoom), clampf(delta * 10.0, 0.0, 1.0))
+		else:
+			_click_target_xz = Vector2.INF
+			sim.is_moving = false
 		if sim.end_state != _last_end_state:
 			_last_end_state = sim.end_state
 			if sim.end_state in ["EscapedVictory", "RaftVoyageVictory", "RadioRescueVictory", "HarborLordVictory"]:
@@ -747,6 +813,8 @@ func _process(delta: float) -> void:
 
 	terrain_view.show_flood_ring = build_mode
 	_sync_all_entities()
+	if build_mode and not hud.is_any_modal_open():
+		ghost_xz = TerrainData.screen_world_to_xz_elevated(get_global_mouse_position())
 	var ghost_check: Dictionary = sim.can_place_building(build_type, ghost_xz) if build_mode else {}
 	if build_mode:
 		_ghost_prop.visible = true
@@ -762,8 +830,15 @@ func _process(delta: float) -> void:
 		_ghost_prop.visible = false
 
 	var prompt: Dictionary = sim.get_nearest_prompt()
-	fx_layer.current_prompt = prompt if (not hud.is_title_visible() and not hud.photo_mode) else {}
+	fx_layer.current_prompt = prompt if (not hud.is_title_visible() and not hud.photo_mode and not demolish_mode) else {}
 	fx_layer.build_mode = build_mode
+	fx_layer.demolish_mode = demolish_mode
+	if demolish_mode and not hud.is_any_modal_open() and not hud.is_title_visible():
+		var hover_xz: Vector2 = TerrainData.screen_world_to_xz_elevated(get_global_mouse_position())
+		var tb: Dictionary = sim.find_building_at(hover_xz, 3.0)
+		fx_layer.demolish_target_pos = TerrainData.world_to_25d(float(tb["x"]), float(tb["y"]), float(tb["z"])) if not tb.is_empty() else Vector2.INF
+	else:
+		fx_layer.demolish_target_pos = Vector2.INF
 	if audio_synth != null:
 		audio_synth.update_context(sim, hud.is_title_visible(), hud._story_modal.visible or hud._end_modal.visible, delta)
 		var tm: Dictionary = audio_synth.get_current_track_meta()
@@ -815,61 +890,33 @@ func _process_player_movement(delta: float) -> void:
 		else:
 			dir = diff.normalized()
 
-	sim.is_moving = dir.length() > 0.01
-	sim.is_sprinting = sim.is_moving and Input.is_key_pressed(KEY_SHIFT)
-	if not sim.is_moving:
+	var sprinting: bool = (dir.length_squared() > 0.0001) and Input.is_key_pressed(KEY_SHIFT)
+	var res: Dictionary = sim.move_player(dir, delta, sprinting)
+	if not bool(res.get("moved", false)):
+		_click_target_xz = Vector2.INF
+		if bool(res.get("blocked_fog", false)) and _fog_warn_cd <= 0.0:
+			_fog_warn_cd = 1.8
+			sim.set_toast(String(res.get("fog_msg", "")), true)
+			if audio_synth != null:
+				audio_synth.play_sfx("warn")
 		return
-	if absf(dir.x) > 0.05:
-		sim.facing_left = dir.x < 0.0
 
 	if sim.in_raft:
-		var base_sail: float = 16.5 if sim.boat_tier >= 3 else (13.5 if sim.boat_tier == 2 else 10.2)
-		var sail_spd: float = base_sail * (1.20 if sim.has_buff("sail_bounty") else 1.0) * (1.25 if sim.has_equip("SeaCharm") else 1.0) * (0.65 if sim.weather == "Typhoon" else 1.0)
-		var cand_r: Vector2 = sim.player_pos + dir * sail_spd * delta
-		if TerrainData.is_sailable(cand_r.x, cand_r.y, sim.tide_height):
-			var fog_r: Dictionary = sim.can_enter_position(cand_r)
-			if not bool(fog_r.get("ok", true)):
-				_click_target_xz = Vector2.INF
-				if _fog_warn_cd <= 0.0:
-					_fog_warn_cd = 1.8
-					sim.set_toast(String(fog_r.get("msg", "")), true)
-					if audio_synth != null:
-						audio_synth.play_sfx("warn")
-				return
-			sim.player_pos = cand_r
-			_step_timer += delta
-			if _step_timer >= 0.22:
-				_step_timer = 0.0
-				_oar_count += 1
-				fx_layer.spawn_wake_ripple(sim.player_pos.x, sim.player_pos.y)
-				if _oar_count % 2 == 0 and audio_synth != null:
-					audio_synth.play_sfx("oar")
-		else:
-			_click_target_xz = Vector2.INF
-		return
-
-	var in_w: bool = (not sim.is_on_wooden_pier(sim.player_pos)) and TerrainData.sample_height(sim.player_pos.x, sim.player_pos.y) < sim.tide_height - 0.06
-	var spd: float = 7.4 * (1.45 if sim.is_sprinting else 1.0) * (0.62 if in_w else 1.0)
-	var cand: Vector2 = sim.player_pos + dir * spd * delta
-	if TerrainData.is_walkable(cand.x, cand.y, sim.tide_height) or sim.is_on_wooden_pier(cand):
-		var fog_w: Dictionary = sim.can_enter_position(cand)
-		if not bool(fog_w.get("ok", true)):
-			_click_target_xz = Vector2.INF
-			if _fog_warn_cd <= 0.0:
-				_fog_warn_cd = 1.8
-				sim.set_toast(String(fog_w.get("msg", "")), true)
-				if audio_synth != null:
-					audio_synth.play_sfx("warn")
-			return
-		sim.player_pos = cand
 		_step_timer += delta
-		if _step_timer >= (0.24 if sim.is_sprinting else 0.36):
+		if _step_timer >= 0.22:
+			_step_timer = 0.0
+			_oar_count += 1
+			fx_layer.spawn_wake_ripple(sim.player_pos.x, sim.player_pos.y)
+			if _oar_count % 2 == 0 and audio_synth != null:
+				audio_synth.play_sfx("oar")
+	else:
+		var in_w: bool = bool(res.get("in_water", false))
+		_step_timer += delta
+		if _step_timer >= (0.22 if sprinting else 0.34):
 			_step_timer = 0.0
 			fx_layer.spawn_step_ripple(sim.player_pos.x, sim.player_pos.y, in_w)
 			if audio_synth != null:
 				audio_synth.play_sfx("step_water" if in_w else "step_sand")
-	else:
-		_click_target_xz = Vector2.INF
 
 
 func _sync_all_entities() -> void:

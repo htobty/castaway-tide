@@ -1723,6 +1723,122 @@ func _initialize() -> void:
 		"Campfire demolish refunds 2 Stick / 1 Flint / 1 PalmFrond (no 100% free-fuel loop)"
 	)
 
+	# 109. Rising-tide shoreline escape: player stranded below walkable height walks freely back to dry sand
+	var s109: IslandSimulation = IslandSimulation.new(1010)
+	s109.cozy_mode = true
+	var p109: Vector2 = TerrainData.PLAYER_SPAWN
+	var dir109: Vector2 = Vector2(1.0, -0.5).normalized()
+	for _i in range(400):
+		var mr109: Dictionary = s109.move_player(dir109, 0.05, false)
+		if not bool(mr109["moved"]):
+			break
+	var h_edge109: float = TerrainData.sample_height(s109.player_pos.x, s109.player_pos.y)
+	s109.tide_height = h_edge109 + 0.64 # simulates tide rising +0.20m past -0.44m walk threshold
+	var esc109: Dictionary = s109.move_player(-dir109, 0.08, false)
+	var h_after109: float = TerrainData.sample_height(s109.player_pos.x, s109.player_pos.y)
+	_assert_true(
+		bool(esc109["moved"]) and h_after109 > h_edge109 + 0.02,
+		"Rising-tide shoreline escape lets player walk uphill back to dry sand instead of getting stuck"
+	)
+
+	# 110. Curved shoreline tangent sliding & automatic sandbar rising-tide rescue
+	var s110: IslandSimulation = IslandSimulation.new(1011)
+	s110.cozy_mode = true
+	s110.tide_height = -0.15
+	var p_edge110: Vector2 = TerrainData.PLAYER_SPAWN
+	for _i in range(400):
+		var r110: Dictionary = s110.move_player(Vector2(1.0, 0.0), 0.05, false)
+		if not bool(r110["moved"]):
+			break
+	var before_slide: Vector2 = s110.player_pos
+	var slide_r: Dictionary = s110.move_player(Vector2(1.0, 0.65).normalized(), 0.10, false)
+	var s110_res: IslandSimulation = IslandSimulation.new(1012)
+	s110_res.cozy_mode = true
+	s110_res.total_hours = 0.0
+	s110_res.recalc_env()
+	s110_res.player_pos = Vector2(46.0, 2.0) # submerged sandbar at high tide
+	var before_rescue: Vector2 = s110_res.player_pos
+	s110_res.tick(0.5)
+	_assert_true(
+		bool(slide_r["moved"]) and s110.player_pos.distance_to(before_slide) > 0.15
+		and s110_res.player_pos.x < before_rescue.x - 0.1,
+		"Diagonal shoreline push slides tangentially and rising tide gently rescues submerged sandbar players"
+	)
+
+	# 111. Low-tide boat un-grounding & coastal sliding
+	var s111: IslandSimulation = IslandSimulation.new(1013)
+	s111.cozy_mode = true
+	s111.in_raft = true
+	s111.raft_id = 900
+	s111.buildings.append({"id": 900, "type": "Raft", "x": 31.0, "z": -14.0, "y": 0.4, "dur": 120.0, "max_dur": 120.0, "is_lit": false, "fuel": 0.0, "water": 0.0, "fish": 0, "cd_until": 0.0})
+	s111.tide_height = -0.60
+	var h_ground: float = TerrainData.sample_height(31.0, -14.0)
+	s111.player_pos = Vector2(31.0, -14.0)
+	var unground: Dictionary = s111.move_player(Vector2(1.0, 0.0), 0.08, false)
+	var h_unground: float = TerrainData.sample_height(s111.player_pos.x, s111.player_pos.y)
+	_assert_true(
+		h_ground > s111.tide_height + 0.35 and bool(unground["moved"]) and h_unground < h_ground - 0.02,
+		"Grounded raft at low tide escapes smoothly seaward instead of locking player on the beach"
+	)
+
+	# 112. Elevated picking accuracy on HIGHLAND_PEAK & walkable approach to Merchant Ship
+	var peak_p: Vector2 = TerrainData.HIGHLAND_PEAK
+	var peak_h: float = TerrainData.sample_height(peak_p.x, peak_p.y)
+	var peak_25d: Vector2 = TerrainData.world_to_25d(peak_p.x, peak_h, peak_p.y)
+	var peak_back: Vector2 = TerrainData.screen_world_to_xz_elevated(peak_25d)
+	var s112: IslandSimulation = IslandSimulation.new(1014)
+	var app_m: Vector2 = s112.find_walkable_approach(TerrainData.MERCHANT_POS)
+	_assert_true(
+		peak_h > 4.0 and peak_p.distance_to(peak_back) < 0.05
+		and app_m != Vector2.INF and TerrainData.is_walkable(app_m.x, app_m.y, s112.tide_height)
+		and app_m.distance_to(TerrainData.MERCHANT_POS) <= 4.5,
+		"Elevated picking hits HIGHLAND_PEAK within 0.05m and find_walkable_approach reaches Merchant Ship"
+	)
+
+	# 113. Walk-cycle 8 sprites load cleanly, walk_dist tracks movement, and kitchen shows endgame dish prompts
+	var walk_ok: bool = true
+	for prefix in ["player_base_walk", "player_equipped_walk"]:
+		for wi in range(4):
+			if SpriteLibrary.get_tex("%s_%d" % [prefix, wi]) == null:
+				walk_ok = false
+	var s113: IslandSimulation = IslandSimulation.new(1015)
+	var wd0: float = s113.walk_dist
+	var mv113: Dictionary = s113.move_player(Vector2(1.0, 0.0), 0.25, false)
+	var wd1: float = s113.walk_dist
+	s113.buildings.append({"id": 995, "type": "SeafoodKitchen", "x": 15.0, "z": -14.0, "y": 1.0, "dur": 150.0, "max_dur": 150.0, "is_lit": true, "fuel": 100.0, "water": 0.0, "fish": 0, "cd_until": 0.0})
+	s113.inventory = {"GoldenTuna": 1, "LuminousSquid": 1}
+	var lbl_ts: String = s113._get_building_short_label(s113.buildings.back())
+	s113.inventory = {"PearlOyster": 1, "SeaUrchin": 1, "Coconut": 1}
+	var lbl_pc: String = s113._get_building_short_label(s113.buildings.back())
+	_assert_true(
+		walk_ok and bool(mv113["moved"]) and wd1 > wd0 + 1.0
+		and lbl_ts == "金枪鱼刺身" and lbl_pc == "珍珠海皇煲",
+		"All 8 walk-cycle sprites load, walk_dist tracks stride, and SeafoodKitchen shows TunaSashimi/PearlChowder"
+	)
+
+	# 114. ProceduralAudio.ensure_playing() is safe headless & PLAYER_SPAWN has clear southern sightline
+	var pa114: ProceduralAudio = ProceduralAudio.new()
+	pa114.ensure_playing()
+	pa114.free()
+	var s114: IslandSimulation = IslandSimulation.new(1016)
+	var palm_block: bool = false
+	for n in s114.nodes:
+		if String(n["kind"]) == "PalmTree":
+			var np: Vector2 = Vector2(float(n["x"]), float(n["z"]))
+			if np.y < TerrainData.PLAYER_SPAWN.y and absf(np.x - TerrainData.PLAYER_SPAWN.x) < 2.5 and np.distance_to(TerrainData.PLAYER_SPAWN) < 4.5:
+				palm_block = true
+	s114.total_hours = 15.7
+	s114.recalc_env()
+	s114.player_pos = TerrainData.MERCHANT_POS + Vector2(-4.2, 0.0)
+	for _i in range(25):
+		s114.move_player(Vector2(1.0, 0.0), 0.1, false)
+	var hull_dist: float = s114.player_pos.distance_to(TerrainData.MERCHANT_POS)
+	var app_m114: Vector2 = s114.find_walkable_approach(TerrainData.MERCHANT_POS)
+	_assert_true(
+		not palm_block and hull_dist >= 3.39 and app_m114 != Vector2.INF and app_m114.distance_to(TerrainData.MERCHANT_POS) >= 3.39,
+		"ProceduralAudio.ensure_playing() is safe, PLAYER_SPAWN is clear, and Merchant Ship hull blocks low-tide walk-on"
+	)
+
 	SpriteLibrary.clear_caches()
 	UITheme.clear_caches()
 	print("==========================================")

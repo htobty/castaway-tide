@@ -337,6 +337,7 @@ static func make_wax_close_button(cb: Callable) -> Button:
 	btn.add_theme_stylebox_override("hover", make_flat(Color("#EEDCD4"), Color("#D0A59B"), 1, 16, 0.0, 0.0, 0.0, 0.0))
 	btn.add_theme_stylebox_override("pressed", make_flat(Color("#E5CBC2"), Color("#BE8B80"), 1, 16, 0.0, 0.0, 1.0, 0.0))
 	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	btn.focus_mode = Control.FOCUS_NONE
 	btn.pressed.connect(cb)
 	return btn
 

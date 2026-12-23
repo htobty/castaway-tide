@@ -47,6 +47,8 @@ var _updating_audio_ui: bool = false
 var _vitals_widget: HudWidgets.VitalsBadgesWidget
 var _clock_map_widget: HudWidgets.ClockTideMinimapWidget
 var _tr_vbox: VBoxContainer
+var _mini_btns: HBoxContainer
+var _dock_panel: PanelContainer
 var _speed_btn: Button
 var _mute_btn: Button
 var _save_toast_pill: PanelContainer
@@ -218,6 +220,7 @@ func show_track_whisper(track_title: String, track_sub: String) -> void:
 func _make_button(text: String, variant: String, cb: Callable, min_size: Vector2 = Vector2.ZERO, font_sz: int = 13, px: float = 14.0, py: float = 6.0) -> Button:
 	var btn: Button = Button.new()
 	btn.text = text
+	btn.focus_mode = Control.FOCUS_NONE
 	UITheme.style_button(btn, variant, font_sz, px, py)
 	if min_size != Vector2.ZERO:
 		btn.custom_minimum_size = min_size
@@ -227,6 +230,7 @@ func _make_button(text: String, variant: String, cb: Callable, min_size: Vector2
 
 func _make_card_button(kind: String, min_size: Vector2, cb: Callable) -> Button:
 	var btn: Button = Button.new()
+	btn.focus_mode = Control.FOCUS_NONE
 	btn.custom_minimum_size = min_size
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var norm: StyleBoxFlat = UITheme.parchment_card(kind, 12.0, 8.0)
@@ -274,23 +278,29 @@ func _build_ui() -> void:
 	_clock_map_widget.chart_clicked.connect(func() -> void: toggle_modal("chart"))
 	_tr_vbox.add_child(_clock_map_widget)
 
-	var mini_btns: HBoxContainer = HBoxContainer.new()
-	mini_btns.alignment = BoxContainer.ALIGNMENT_END
-	mini_btns.add_theme_constant_override("separation", 4)
+	_mini_btns = HBoxContainer.new()
+	_mini_btns.alignment = BoxContainer.ALIGNMENT_END
+	_mini_btns.add_theme_constant_override("separation", 4)
 	_speed_btn = _make_button("1x", "pill", func() -> void: speed_cycled.emit(), Vector2(36, 28), 11, 6, 3)
 	_speed_btn.add_theme_font_override("font", font_num_bold)
+	_speed_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_mute_btn = _make_button("♪", "pill", func() -> void: toggle_audio_popover(), Vector2(30, 28), 13, 5, 2)
+	_mute_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	var fleet_btn: Button = _make_button("舰队", "pill", func() -> void: toggle_modal("fleet"), Vector2(48, 28), 11, 8, 3)
+	fleet_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	var chart_btn: Button = _make_button("海图", "pill", func() -> void: toggle_modal("chart"), Vector2(48, 28), 11, 8, 3)
+	chart_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	var save_btn: Button = _make_button("存档", "pill", func() -> void: toggle_modal("save"), Vector2(48, 28), 11, 8, 3)
+	save_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	var hb_btn: Button = _make_button("图鉴", "pill", func() -> void: toggle_modal("handbook"), Vector2(48, 28), 11, 8, 3)
-	mini_btns.add_child(_speed_btn)
-	mini_btns.add_child(_mute_btn)
-	mini_btns.add_child(fleet_btn)
-	mini_btns.add_child(chart_btn)
-	mini_btns.add_child(save_btn)
-	mini_btns.add_child(hb_btn)
-	_tr_vbox.add_child(mini_btns)
+	hb_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	_mini_btns.add_child(_speed_btn)
+	_mini_btns.add_child(_mute_btn)
+	_mini_btns.add_child(fleet_btn)
+	_mini_btns.add_child(chart_btn)
+	_mini_btns.add_child(save_btn)
+	_mini_btns.add_child(hb_btn)
+	_tr_vbox.add_child(_mini_btns)
 
 	var toast_row: HBoxContainer = HBoxContainer.new()
 	toast_row.alignment = BoxContainer.ALIGNMENT_END
@@ -321,9 +331,11 @@ func _build_ui() -> void:
 
 	_event_ribbon = PanelContainer.new()
 	_event_ribbon.visible = false
+	_event_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_event_ribbon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_event_ribbon.add_theme_stylebox_override("panel", UITheme.ribbon_panel(Color.WHITE, 22, 7))
 	_event_lbl = Label.new()
+	_event_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_event_lbl.add_theme_font_override("font", font_serif_bold)
 	_event_lbl.add_theme_font_size_override("font_size", 13)
 	_event_lbl.add_theme_color_override("font_color", UITheme.INK_DARK)
@@ -332,9 +344,11 @@ func _build_ui() -> void:
 
 	_build_pill = PanelContainer.new()
 	_build_pill.visible = false
+	_build_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_build_pill.add_theme_stylebox_override("panel", UITheme.parchment_card("gold", 16, 6))
 	_build_lbl = Label.new()
+	_build_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_lbl.add_theme_font_override("font", font_serif_bold)
 	_build_lbl.add_theme_font_size_override("font_size", 13)
 	_build_lbl.add_theme_color_override("font_color", UITheme.INK_DARK)
@@ -354,16 +368,18 @@ func _build_ui() -> void:
 	_dock_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_dock_root)
 
-	var dock_panel: PanelContainer = PanelContainer.new()
-	dock_panel.add_theme_stylebox_override("panel", UITheme.hotbar_dock())
-	_dock_root.add_child(dock_panel)
+	_dock_panel = PanelContainer.new()
+	_dock_panel.add_theme_stylebox_override("panel", UITheme.hotbar_dock())
+	_dock_root.add_child(_dock_panel)
 
 	var dock_hbox: HBoxContainer = HBoxContainer.new()
 	dock_hbox.add_theme_constant_override("separation", 6)
-	dock_panel.add_child(dock_hbox)
+	_dock_panel.add_child(dock_hbox)
 
 	for idx in range(6):
 		var slot_btn: Button = Button.new()
+		slot_btn.focus_mode = Control.FOCUS_NONE
+		slot_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		slot_btn.custom_minimum_size = Vector2(48, 48)
 		slot_btn.add_theme_stylebox_override("normal", UITheme.wood_slot(false))
 		slot_btn.add_theme_stylebox_override("hover", UITheme.wood_slot(true))
@@ -435,6 +451,8 @@ func _build_ui() -> void:
 
 func _make_action_tile(short_lbl: String, key_str: String, tex: Texture2D, cb: Callable, accent_teal: bool = false) -> Button:
 	var btn: Button = Button.new()
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	btn.custom_minimum_size = Vector2(52, 48)
 	btn.add_theme_stylebox_override("normal", UITheme.action_slot(false, accent_teal))
 	btn.add_theme_stylebox_override("hover", UITheme.action_slot(true, accent_teal))
@@ -1088,7 +1106,7 @@ func _build_title_overlay() -> void:
 	seg_track.add_theme_stylebox_override("panel", UITheme.segmented_track())
 	var mode_row: HBoxContainer = HBoxContainer.new()
 	mode_row.add_theme_constant_override("separation", 4)
-	_title_cozy_btn = _make_button("✦ 悠闲渔港", "teal", func() -> void: cozy_mode_toggled.emit(true), Vector2(126, 34), 12, 12, 4)
+	_title_cozy_btn = _make_button("★ 悠闲渔港", "teal", func() -> void: cozy_mode_toggled.emit(true), Vector2(126, 34), 12, 12, 4)
 	_title_surv_btn = _make_button("◇ 荒野求生", "ghost", func() -> void: cozy_mode_toggled.emit(false), Vector2(126, 34), 12, 12, 4)
 	_title_cozy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_surv_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1157,6 +1175,7 @@ func _build_title_overlay() -> void:
 
 func _make_styled_slider(init_val: float, cb: Callable) -> HSlider:
 	var sl: HSlider = HSlider.new()
+	sl.focus_mode = Control.FOCUS_NONE
 	sl.min_value = 0.0
 	sl.max_value = 100.0
 	sl.step = 1.0
@@ -1312,7 +1331,7 @@ func _build_photo_hint_pill() -> void:
 	_photo_hint_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_photo_hint_pill.add_theme_stylebox_override("panel", UITheme.make_flat(Color(0.980, 0.960, 0.918, 0.88), UITheme.HAIRLINE, 1, 14, 14.0, 14.0, 5.0, 5.0, 6, 2.0, 0.14))
 	var lbl: Label = Label.new()
-	lbl.text = "✦ 拍照模式 · 按 P 或 ESC 退出"
+	lbl.text = "★ 拍照模式 · 按 P 或 ESC 退出"
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", font_serif_bold)
 	lbl.add_theme_font_size_override("font_size", 11)
@@ -1341,12 +1360,14 @@ func _build_biome_banner() -> void:
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 2)
 	_biome_banner_title = Label.new()
+	_biome_banner_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_biome_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_biome_banner_title.add_theme_font_override("font", font_serif_bold)
 	_biome_banner_title.add_theme_font_size_override("font_size", 17)
 	_biome_banner_title.add_theme_color_override("font_color", Color("#2A6D70"))
 	vb.add_child(_biome_banner_title)
 	_biome_banner_sub = Label.new()
+	_biome_banner_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_biome_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_biome_banner_sub.add_theme_font_override("font", font_serif_reg)
 	_biome_banner_sub.add_theme_font_size_override("font_size", 12)
@@ -1373,6 +1394,7 @@ func _build_toast_and_memory_ui() -> void:
 	_toast_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_pill.add_theme_stylebox_override("panel", UITheme.make_flat(Color(0.984, 0.969, 0.933, 0.95), UITheme.ACCENT_TEAL, 1, 14, 18.0, 18.0, 6.0, 6.0, 8, 3.0, 0.14))
 	_toast_lbl = Label.new()
+	_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_lbl.add_theme_font_override("font", font_serif_bold)
 	_toast_lbl.add_theme_font_size_override("font_size", 12)
@@ -1577,6 +1599,23 @@ func set_title_visible(vis: bool) -> void:
 
 func is_title_visible() -> bool:
 	return _title_overlay != null and _title_overlay.visible
+
+
+func is_point_over_hud(screen_pos: Vector2) -> bool:
+	if is_title_visible() or is_any_modal_open():
+		return true
+	if _vitals_widget != null and _vitals_widget.visible and _vitals_widget.get_global_rect().has_point(screen_pos):
+		return true
+	if _tr_vbox != null and _tr_vbox.visible:
+		if _clock_map_widget != null and _clock_map_widget.visible and _clock_map_widget.get_global_rect().has_point(screen_pos):
+			return true
+		if _mini_btns != null and _mini_btns.visible and _mini_btns.get_global_rect().has_point(screen_pos):
+			return true
+	if _dock_root != null and _dock_root.visible and _dock_panel != null and _dock_panel.visible and _dock_panel.get_global_rect().has_point(screen_pos):
+		return true
+	if _audio_popover != null and _audio_popover.visible and _audio_popover.get_global_rect().has_point(screen_pos):
+		return true
+	return false
 
 
 func close_all_modals() -> void:
@@ -2444,7 +2483,7 @@ func refresh_fleet() -> void:
 			var av: VBoxContainer = VBoxContainer.new()
 			av.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var al: Label = Label.new()
-			al.text = ("✓ 远征凯旋 · 「%s」已携宝归港！" % String(sim.active_expedition["name"])) if ready_e else ("⛵ 舰队航行中 · 「%s」（剩余 %.1f 小时）" % [String(sim.active_expedition["name"]), rem_h])
+			al.text = ("✓ 远征凯旋 · 「%s」已携宝归港！" % String(sim.active_expedition["name"])) if ready_e else ("◆ 舰队航行中 · 「%s」（剩余 %.1f 小时）" % [String(sim.active_expedition["name"]), rem_h])
 			al.add_theme_font_override("font", font_serif_bold)
 			al.add_theme_font_size_override("font_size", 14)
 			al.add_theme_color_override("font_color", UITheme.INK_GOOD if ready_e else UITheme.INK_SEA)
@@ -2741,7 +2780,7 @@ func refresh_handbook() -> void:
 		var vb_e: VBoxContainer = VBoxContainer.new()
 		vb_e.add_theme_constant_override("separation", 3)
 		var title_e: Label = Label.new()
-		title_e.text = "%s  %s（%s）" % ["✦" if found else "○", e["title"], e["island"]]
+		title_e.text = "%s  %s（%s）" % ["★" if found else "○", e["title"], e["island"]]
 		title_e.add_theme_font_override("font", font_serif_bold)
 		title_e.add_theme_font_size_override("font_size", 12)
 		title_e.add_theme_color_override("font_color", UITheme.INK_SEA if found else UITheme.INK_DARK)
@@ -2959,7 +2998,7 @@ func refresh_hud(is_muted: bool, build_mode: bool, build_type: String, ghost_che
 		return
 
 	_speed_btn.text = "%dx" % int(sim.time_scale)
-	_mute_btn.text = "✕" if is_muted else "♪"
+	_mute_btn.text = "×" if is_muted else "♪"
 
 	var shown: Array = []
 	for iid in HOTBAR_PRIORITY:
@@ -3021,7 +3060,7 @@ func refresh_hud(is_muted: bool, build_mode: bool, build_type: String, ghost_che
 		if _memory_card != null:
 			_memory_card.visible = memory_on
 			if memory_on:
-				_memory_title_lbl.text = "✦  " + sim.memory_whisper_title
+				_memory_title_lbl.text = "★  " + sim.memory_whisper_title
 				_memory_body_lbl.text = sim.memory_whisper_body
 				var ma: float = clampf(sim.memory_whisper_timer / 0.85, 0.0, 1.0)
 				if sim.memory_whisper_timer > 6.1:
@@ -3031,7 +3070,7 @@ func refresh_hud(is_muted: bool, build_mode: bool, build_type: String, ghost_che
 		var banner_on: bool = (not memory_on and _biome_banner != null and sim.biome_banner_timer > 0.0 and not sim.biome_banner_text.is_empty())
 		if banner_on:
 			_biome_banner.visible = true
-			_biome_banner_title.text = "✦  " + sim.biome_banner_text
+			_biome_banner_title.text = "★  " + sim.biome_banner_text
 			_biome_banner_sub.text = sim.biome_banner_sub
 			var ba: float = clampf(sim.biome_banner_timer / 0.85, 0.0, 1.0)
 			if sim.biome_banner_timer > 4.25:

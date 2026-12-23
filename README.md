@@ -3,11 +3,11 @@
 > **Godot 4.8-stable** · 手绘水彩 2.5D 治愈系赶海出海与渔港经营游戏（`gl_compatibility` / WebAssembly HTML5）
 
 - **在线试玩（GitHub Pages）**：https://htobty.github.io/castaway-tide/
-- **发行下载（Releases）**：https://github.com/htobty/castaway-tide/releases/tag/v1.0.0-web
+- **发行下载（Releases）**：https://github.com/htobty/castaway-tide/releases/tag/v1.0.1-web
 
 ---
 
-## 一、核心玩法与内容体量（v1.0.0-web）
+## 一、核心玩法与内容体量（v1.0.1-web）
 
 - **实时半日潮汐与赶海出海**：高潮淹没沙洲，退潮露出 16 处赶海潮池（含西迷雾环礁潮池），乘筏/渔船在 10 处深海渔场撒网捕鱼；`boat_tier`（Lv.1–Lv.3）提升航速与稀有鱼爆率。
 - **交易、料理与双 Buff**：**48 种物品**、**20 条配方**（含终局海鲜料理 `金枪鱼刺身拼盘` / `翡翠珍珠海皇煲`），每日热销 `1.5×` 报价。
@@ -39,7 +39,7 @@
 ## 三、本地运行、测试与 Web 导出
 
 - **Godot 4.8 编辑器打开**：导入 [project.godot](project.godot) → 按 `F5` 运行。
-- **运行全部 108 项无头单元测试**：
+- **运行全部 114 项无头单元测试**：
   ```bash
   rm -rf /tmp/castaway_test_saves
   godot4 --headless --path . --script res://tests/run_tests.gd
@@ -73,5 +73,5 @@ CastawayTideGodot/
 │   ├── ui/                     # 棉纸水彩主题 HUD、图鉴、舰队与建造面板
 │   └── main_island.gd          # 根控制器与输入/相机/截屏管线
 └── tests/
-    └── run_tests.gd            # 108 项自动化回归与专项验证套件
+    └── run_tests.gd            # 114 项自动化回归与专项验证套件
 ```

@@ -281,6 +281,20 @@ func toggle_mute() -> bool:
 	return is_muted
 
 
+func ensure_playing() -> void:
+	if is_muted:
+		return
+	if _ambient_player != null and _ambient_player.stream != null and not _ambient_player.playing:
+		_ambient_player.play()
+	if _rain_player != null and _rain_player.stream != null and not _rain_player.playing:
+		_rain_player.play()
+	if _bgm_a != null and _bgm_b != null:
+		var active_p: AudioStreamPlayer = _bgm_a if _bgm_active_idx == 0 else _bgm_b
+		if active_p != null and active_p.stream != null and not active_p.playing:
+			active_p.play()
+	_apply_gains()
+
+
 func play_sfx(kind: String) -> void:
 	if is_muted or _players.is_empty():
 		return

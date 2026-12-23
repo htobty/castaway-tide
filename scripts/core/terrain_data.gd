@@ -82,6 +82,24 @@ static func screen_world_to_xz(pos_25d: Vector2) -> Vector2:
 	)
 
 
+static func screen_world_to_xz_elevated(pos_25d: Vector2) -> Vector2:
+	var wx: float = clampf(pos_25d.x / PPU, WORLD_MIN_X + 4.0, WORLD_MAX_X - 4.0)
+	var wz: float = clampf(-pos_25d.y / (PPU * OBLIQUE_Y), WORLD_MIN_Z + 4.0, WORLD_MAX_Z - 4.0)
+	for _i in range(4):
+		var h: float = maxf(0.0, sample_height(wx, wz))
+		var elev_px: float = h * PPU * ELEV_Y
+		wz = clampf(-(pos_25d.y + elev_px) / (PPU * OBLIQUE_Y), WORLD_MIN_Z + 4.0, WORLD_MAX_Z - 4.0)
+	return Vector2(wx, wz)
+
+
+static func sample_height_grad(x: float, z: float) -> Vector2:
+	const EPS: float = 0.45
+	return Vector2(
+		sample_height(x + EPS, z) - sample_height(x - EPS, z),
+		sample_height(x, z + EPS) - sample_height(x, z - EPS)
+	)
+
+
 static func pseudo_noise(x: float, z: float) -> float:
 	var n: float = sin(x * 0.17 + 1.1) * cos(z * 0.15 - 0.6)
 	n += 0.5 * sin(x * 0.37 - z * 0.29 + 2.3)

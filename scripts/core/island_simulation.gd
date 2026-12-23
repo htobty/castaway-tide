@@ -84,6 +84,8 @@ var player_pos: Vector2 = TerrainData.PLAYER_SPAWN
 var facing_left: bool = false
 var is_sprinting: bool = false
 var is_moving: bool = false
+var walk_dist: float = 0.0
+var move_dir: Vector2 = Vector2.ZERO
 
 var nodes: Array = []
 var drift_items: Array = []
@@ -230,6 +232,8 @@ func init_new_game() -> void:
 	facing_left = false
 	is_sprinting = false
 	is_moving = false
+	walk_dist = 0.0
+	move_dir = Vector2.ZERO
 	event_log.clear()
 	fx_events.clear()
 	_drift_timer = 0.0
@@ -272,7 +276,7 @@ func _populate_world() -> void:
 	fishing_spots.clear()
 	_next_id = 1
 
-	_add_nodes("PalmTree", [[12, 8], [-10, -14], [20, -10], [-18, -6], [6, -20], [22, 12], [-6, 22], [14, 20], [-24, 2], [28, -2], [4, -10], [-2, 12], [18, -22], [-16, -20], [26, 18], [-26, -12]], 3)
+	_add_nodes("PalmTree", [[12, 8], [-10, -14], [20, -10], [-18, -6], [6, -20], [22, 12], [-6, 22], [14, 20], [-24, 2], [28, -2], [4, -10], [-2, 12], [12, -23.5], [-16, -20], [26, 18], [-26, -12]], 3)
 	_add_nodes("BambooCluster", [[8, 2], [-8, -4], [14, -6], [-4, -16], [10, 15], [-12, 6], [2, 18], [20, 4]], 3)
 	_add_nodes("FlintBoulder", [[-8, 10], [-15, 10], [-10, 18], [-19, 15], [-5, 4], [11.0, -19.5], [-20, -2], [-12, 22]], 3)
 	_add_nodes("BerryBush", [[2, 6], [-6, -8], [10, -12], [4, 12], [-14, -10], [16, 6]], 2)
@@ -998,6 +1002,154 @@ func is_on_wooden_pier(xz: Vector2) -> bool:
 			if xz.distance_to(Vector2(float(b["x"]), float(b["z"]))) <= 2.65:
 				return true
 	return false
+
+
+func _in_world_walk_bounds(xz: Vector2) -> bool:
+	return xz.x >= TerrainData.WORLD_MIN_X + 4.0 and xz.x <= TerrainData.WORLD_MAX_X - 4.0 and xz.y >= TerrainData.WORLD_MIN_Z + 4.0 and xz.y <= TerrainData.WORLD_MAX_Z - 4.0
+
+
+func _in_world_sail_bounds(xz: Vector2) -> bool:
+	return xz.x >= TerrainData.WORLD_MIN_X + 3.0 and xz.x <= TerrainData.WORLD_MAX_X - 3.0 and xz.y >= TerrainData.WORLD_MIN_Z + 3.0 and xz.y <= TerrainData.WORLD_MAX_Z - 3.0
+
+
+func move_player(raw_dir: Vector2, delta: float, sprinting: bool = false) -> Dictionary:
+	if raw_dir.length_squared() < 0.0001 or delta <= 0.0:
+		is_moving = false
+		is_sprinting = false
+		move_dir = Vector2.ZERO
+		return {"moved": false, "dist": 0.0, "in_water": false, "blocked_fog": false, "fog_msg": ""}
+	var dir: Vector2 = raw_dir.normalized()
+	if absf(dir.x) > 0.05:
+		facing_left = dir.x < 0.0
+	var old_pos: Vector2 = player_pos
+	var h_now: float = TerrainData.sample_height(old_pos.x, old_pos.y)
+	var grad: Vector2 = TerrainData.sample_height_grad(old_pos.x, old_pos.y)
+	var gn: Vector2 = grad.normalized() if grad.length() > 0.001 else Vector2.ZERO
+	var tang: Vector2 = Vector2(-gn.y, gn.x) if gn != Vector2.ZERO else Vector2.ZERO
+
+	if in_raft:
+		var base_sail: float = 16.5 if boat_tier >= 3 else (13.5 if boat_tier == 2 else 10.2)
+		var sail_spd: float = base_sail * (1.20 if has_buff("sail_bounty") else 1.0) * (1.25 if has_equip("SeaCharm") else 1.0) * (0.65 if weather == "Typhoon" else 1.0)
+		var step_r: float = sail_spd * delta
+		var max_sail_h: float = tide_height + 0.35
+		var cands_r: Array = [old_pos + dir * step_r]
+		if tang != Vector2.ZERO:
+			var td_r: float = dir.dot(tang)
+			if absf(td_r) > 0.08:
+				var s_sign_r: float = signf(td_r)
+				cands_r.append(old_pos + (tang * s_sign_r - gn * 0.16).normalized() * step_r * 0.88)
+				cands_r.append(old_pos + (tang * s_sign_r - gn * 0.38).normalized() * step_r * 0.72)
+		if absf(dir.x) > 0.05:
+			cands_r.append(old_pos + Vector2(dir.x * step_r * 0.85, 0.0))
+		if absf(dir.y) > 0.05:
+			cands_r.append(old_pos + Vector2(0.0, dir.y * step_r * 0.85))
+		cands_r.append(old_pos + dir * step_r * 0.4)
+		var fog_hit_r: String = ""
+		for cr in cands_r:
+			if not _in_world_sail_bounds(cr):
+				continue
+			var fog_c: Dictionary = can_enter_position(cr)
+			if not bool(fog_c.get("ok", true)):
+				if fog_hit_r.is_empty():
+					fog_hit_r = String(fog_c.get("msg", ""))
+				continue
+			var ok_s: bool = TerrainData.is_sailable(cr.x, cr.y, tide_height) or (h_now > max_sail_h and TerrainData.sample_height(cr.x, cr.y) < h_now - 0.0005)
+			if ok_s and cr.distance_to(old_pos) > 0.0005:
+				var md_r: float = cr.distance_to(old_pos)
+				player_pos = cr
+				is_moving = true
+				is_sprinting = sprinting
+				move_dir = (cr - old_pos).normalized()
+				return {"moved": true, "dist": md_r, "in_water": true, "blocked_fog": false, "fog_msg": ""}
+		is_moving = false
+		is_sprinting = false
+		move_dir = Vector2.ZERO
+		return {"moved": false, "dist": 0.0, "in_water": true, "blocked_fog": not fog_hit_r.is_empty(), "fog_msg": fog_hit_r}
+
+	var in_w: bool = (not is_on_wooden_pier(old_pos)) and (h_now < tide_height - 0.06)
+	var spd: float = 7.4 * (1.45 if sprinting else 1.0) * (0.62 if in_w else 1.0)
+	var step_w: float = spd * delta
+	var min_walk_h: float = tide_height - 0.44
+	const MERCHANT_HULL_R: float = 3.4
+	var cur_dist_m: float = old_pos.distance_to(TerrainData.MERCHANT_POS)
+	var cands_w: Array = [old_pos + dir * step_w]
+	if cur_dist_m < MERCHANT_HULL_R + step_w + 0.8 and cur_dist_m > 0.001:
+		var m_out: Vector2 = (old_pos - TerrainData.MERCHANT_POS) / cur_dist_m
+		var m_tan: Vector2 = Vector2(-m_out.y, m_out.x)
+		var mtd: float = dir.dot(m_tan)
+		if absf(mtd) > 0.08:
+			var ms: float = signf(mtd)
+			cands_w.append(old_pos + (m_tan * ms + m_out * 0.16).normalized() * step_w * 0.90)
+			cands_w.append(old_pos + (m_tan * ms + m_out * 0.42).normalized() * step_w * 0.78)
+		else:
+			cands_w.append(old_pos + m_tan * step_w * 0.78)
+			cands_w.append(old_pos - m_tan * step_w * 0.78)
+	if tang != Vector2.ZERO:
+		var td_w: float = dir.dot(tang)
+		if absf(td_w) > 0.08:
+			var s_sign_w: float = signf(td_w)
+			cands_w.append(old_pos + (tang * s_sign_w + gn * 0.14).normalized() * step_w * 0.88)
+			cands_w.append(old_pos + (tang * s_sign_w + gn * 0.35).normalized() * step_w * 0.72)
+	if absf(dir.x) > 0.05:
+		cands_w.append(old_pos + Vector2(dir.x * step_w * 0.85, 0.0))
+	if absf(dir.y) > 0.05:
+		cands_w.append(old_pos + Vector2(0.0, dir.y * step_w * 0.85))
+	cands_w.append(old_pos + dir * step_w * 0.4)
+	var fog_hit_w: String = ""
+	for cw in cands_w:
+		if not _in_world_walk_bounds(cw):
+			continue
+		var cw_dist_m: float = cw.distance_to(TerrainData.MERCHANT_POS)
+		if cw_dist_m < MERCHANT_HULL_R and cw_dist_m <= cur_dist_m + 0.0005:
+			continue
+		var fog_cw: Dictionary = can_enter_position(cw)
+		if not bool(fog_cw.get("ok", true)):
+			if fog_hit_w.is_empty():
+				fog_hit_w = String(fog_cw.get("msg", ""))
+			continue
+		var ok_w: bool = TerrainData.is_walkable(cw.x, cw.y, tide_height) or is_on_wooden_pier(cw) or (h_now < min_walk_h and TerrainData.sample_height(cw.x, cw.y) > h_now + 0.0005)
+		if ok_w and cw.distance_to(old_pos) > 0.0005:
+			var md_w: float = cw.distance_to(old_pos)
+			player_pos = cw
+			walk_dist += md_w
+			is_moving = true
+			is_sprinting = sprinting
+			move_dir = (cw - old_pos).normalized()
+			return {"moved": true, "dist": md_w, "in_water": in_w, "blocked_fog": false, "fog_msg": ""}
+	is_moving = false
+	is_sprinting = false
+	move_dir = Vector2.ZERO
+	return {"moved": false, "dist": 0.0, "in_water": in_w, "blocked_fog": not fog_hit_w.is_empty(), "fog_msg": fog_hit_w}
+
+
+func is_on_foot_accessible(p: Vector2) -> bool:
+	if p.distance_to(TerrainData.MERCHANT_POS) < 3.4:
+		return false
+	return (TerrainData.is_walkable(p.x, p.y, tide_height) or is_on_wooden_pier(p)) and bool(can_enter_position(p).get("ok", true))
+
+
+func find_walkable_approach(target_xz: Vector2) -> Vector2:
+	if is_on_foot_accessible(target_xz):
+		return target_xz
+	for i in range(1, 13):
+		var t: float = float(i) / 12.0
+		var cand: Vector2 = target_xz.lerp(player_pos, t)
+		if is_on_foot_accessible(cand):
+			return cand
+	for rad in [1.6, 2.4, 3.2, 4.0, 4.8]:
+		var best_p: Vector2 = Vector2.INF
+		var best_d: float = 99999.0
+		for k in range(16):
+			var a: float = float(k) * (TAU / 16.0)
+			var p: Vector2 = target_xz + Vector2(cos(a), sin(a)) * float(rad)
+			if is_on_foot_accessible(p):
+				var dd: float = p.distance_to(player_pos)
+				if dd < best_d:
+					best_d = dd
+					best_p = p
+		if best_p != Vector2.INF:
+			return best_p
+	return Vector2.INF
 
 
 func find_nearby_dock_pos(pos: Vector2) -> Vector2:
@@ -2013,6 +2165,10 @@ func _get_building_short_label(b: Dictionary) -> String:
 	if btype == "WindChime":
 		return "听风铃"
 	if btype == "SeafoodKitchen":
+		if count_item("GoldenTuna") >= 1 and count_item("LuminousSquid") >= 1:
+			return "金枪鱼刺身"
+		if count_item("PearlOyster") >= 1 and count_item("SeaUrchin") >= 1 and count_item("Coconut") >= 1:
+			return "珍珠海皇煲"
 		if count_item("SeaBream") >= 1 and count_item("BlueCrab") >= 1 and count_item("SeaUrchin") >= 1:
 			return "海鲜拼盘"
 		if count_item("SeaUrchin") >= 1 and count_item("Clam") >= 2:
@@ -2108,6 +2264,10 @@ func _get_building_action_label(b: Dictionary) -> String:
 	if btype == "ArchipelagoMonument":
 		return "[E] 登碑举行盛典 · 加冕群岛港主！"
 	if btype == "SeafoodKitchen":
+		if count_item("GoldenTuna") >= 1 and count_item("LuminousSquid") >= 1:
+			return "[E] 烹制金枪鱼刺身拼盘"
+		if count_item("PearlOyster") >= 1 and count_item("SeaUrchin") >= 1 and count_item("Coconut") >= 1:
+			return "[E] 烹制翡翠珍珠海皇煲"
 		if count_item("SeaBream") >= 1 and count_item("BlueCrab") >= 1 and count_item("SeaUrchin") >= 1:
 			return "[E] 烹制豪华海鲜拼盘"
 		if count_item("SeaUrchin") >= 1 and count_item("Clam") >= 2:
@@ -2460,6 +2620,19 @@ func board_or_disembark_raft(bid: int = -1) -> Dictionary:
 	in_raft = true
 	raft_id = int(target_b["id"])
 	player_pos = Vector2(float(target_b["x"]), float(target_b["z"]))
+	# If low tide grounded the moored raft, gently push it seaward to the nearest sailable water
+	if not TerrainData.is_sailable(player_pos.x, player_pos.y, tide_height):
+		var g_r: Vector2 = TerrainData.sample_height_grad(player_pos.x, player_pos.y)
+		if g_r.length() > 0.001:
+			var sea_d: Vector2 = -g_r.normalized()
+			for dist_n in [0.6, 1.2, 1.8, 2.5]:
+				var np: Vector2 = player_pos + sea_d * float(dist_n)
+				if TerrainData.is_sailable(np.x, np.y, tide_height) and bool(can_enter_position(np).get("ok", true)):
+					player_pos = np
+					target_b["x"] = np.x
+					target_b["z"] = np.y
+					target_b["y"] = TerrainData.sample_height(np.x, np.y)
+					break
 	emit_fx("splash", player_pos.x, player_pos.y, "", 0, "splash")
 	log_event("登筏出海！驶向外海岛屿或海域边界", false, true)
 	return {"ok": true, "in_raft": true, "msg": "登筏出海"}
@@ -3053,6 +3226,38 @@ func _tick_vitals_and_buildings(game_hrs: float, scaled_dt: float) -> void:
 	vitals["in_water"] = in_water
 	vitals["sheltered"] = shelter >= 0.5
 	vitals["warmed"] = warmed
+
+	# Gentle automatic rising-tide shore rescue so a player can never stay trapped in deep water or a submerged sandbar ridge
+	if (not in_raft) and (not on_pier) and py < tide_height - 0.48:
+		var rescue_grad: Vector2 = TerrainData.sample_height_grad(player_pos.x, player_pos.y)
+		var push_dir: Vector2 = rescue_grad.normalized() if rescue_grad.length() > 0.005 else Vector2.ZERO
+		if push_dir == Vector2.ZERO or TerrainData.sample_height(player_pos.x + push_dir.x * 3.5, player_pos.y + push_dir.y * 3.5) < tide_height - 0.25:
+			var islands: Array = [
+				[Vector2.ZERO, 38.0, "home_bay"],
+				[TerrainData.REEF_CENTER, 13.0, "east_reef"],
+				[TerrainData.NORTH_ISLAND, 14.0, "north_lighthouse"],
+				[TerrainData.SOUTH_ISLAND, 14.0, "south_coral"],
+				[TerrainData.WEST_ISLAND, 14.0, "west_mist"],
+			]
+			var best_c: Vector2 = Vector2.ZERO
+			var best_sd: float = 99999.0
+			for isl in islands:
+				if not is_sector_unlocked(String(isl[2])):
+					continue
+				var ctr: Vector2 = isl[0]
+				var sd: float = maxf(0.0, player_pos.distance_to(ctr) - float(isl[1]))
+				if sd < best_sd:
+					best_sd = sd
+					best_c = ctr
+			push_dir = (best_c - player_pos).normalized() if player_pos.distance_to(best_c) > 0.1 else Vector2(-1.0, 0.0)
+		var next_p: Vector2 = player_pos + push_dir * minf(0.8, maxf(0.08, 3.5 * scaled_dt))
+		player_pos = Vector2(
+			clampf(next_p.x, TerrainData.WORLD_MIN_X + 4.0, TerrainData.WORLD_MAX_X - 4.0),
+			clampf(next_p.y, TerrainData.WORLD_MIN_Z + 4.0, TerrainData.WORLD_MAX_Z - 4.0)
+		)
+		py = TerrainData.sample_height(player_pos.x, player_pos.y)
+		if toast_timer <= 0.0:
+			set_toast("涨潮了，海浪将你温柔推回岸边", false)
 
 	# Sync moored Raft building position while sailing
 	if in_raft and raft_id >= 0:
