@@ -1,0 +1,600 @@
+class_name HudWidgets
+extends RefCounted
+
+
+static func _draw_pill(canvas: CanvasItem, rect: Rect2, radius: float, fill: Color, border: Color, bw: float = 1.0) -> void:
+	var r: float = maxf(0.0, minf(radius, minf(rect.size.x, rect.size.y) * 0.5 - 0.5))
+	var pts: PackedVector2Array = PackedVector2Array()
+	var corners: Array = [
+		[Vector2(rect.position.x + r, rect.position.y + r), PI, PI * 1.5],
+		[Vector2(rect.end.x - r, rect.position.y + r), PI * 1.5, TAU],
+		[Vector2(rect.end.x - r, rect.end.y - r), 0.0, PI * 0.5],
+		[Vector2(rect.position.x + r, rect.end.y - r), PI * 0.5, PI],
+	]
+	for cn in corners:
+		var c: Vector2 = cn[0]
+		var a0: float = float(cn[1])
+		var a1: float = float(cn[2])
+		for s in range(6):
+			var a: float = lerpf(a0, a1, float(s) / 5.0)
+			var pt: Vector2 = c + Vector2(cos(a) * r, sin(a) * r)
+			if pts.is_empty() or pts[pts.size() - 1].distance_squared_to(pt) > 0.04:
+				pts.append(pt)
+	if pts.size() >= 3 and pts[pts.size() - 1].distance_squared_to(pts[0]) <= 0.04:
+		pts.remove_at(pts.size() - 1)
+	if pts.size() >= 3:
+		canvas.draw_colored_polygon(pts, fill)
+		if bw > 0.0 and border.a > 0.0:
+			pts.append(pts[0])
+			canvas.draw_polyline(pts, border, bw, true)
+
+
+static func _draw_soft_pill_shadow(canvas: CanvasItem, rect: Rect2, radius: float, off_y: float = 4.0, alpha: float = 0.14) -> void:
+	_draw_pill(canvas, Rect2(rect.position + Vector2(0.0, off_y + 2.0), rect.size + Vector2(2.0, 2.0)).grow(1.0), radius + 2.0, Color(0.12, 0.10, 0.07, alpha * 0.45), Color(0, 0, 0, 0), 0.0)
+	_draw_pill(canvas, Rect2(rect.position + Vector2(0.0, off_y), rect.size), radius, Color(0.12, 0.10, 0.07, alpha), Color(0, 0, 0, 0), 0.0)
+
+
+class VitalsBadgesWidget:
+	extends Control
+
+	var sim: IslandSimulation
+	var font: Font
+	var serif_font: Font
+	var num_font: Font
+	var anim_time: float = 0.0
+	var _tag_style: StyleBoxFlat
+	var _draw_accum: float = -1.0
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(360, 138)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_tag_style = UITheme.tag_panel(11.0, 14.0, 5.0)
+
+	func _process(delta: float) -> void:
+		anim_time += delta
+		if _draw_accum < 0.0:
+			_draw_accum = 0.0
+			queue_redraw()
+			return
+		_draw_accum += delta
+		if _draw_accum >= 0.05:
+			_draw_accum = 0.0
+			queue_redraw()
+
+	func _get_serif() -> Font:
+		return serif_font if serif_font != null else (font if font != null else UITheme.get_serif_bold())
+
+	func _get_num() -> Font:
+		return num_font if num_font != null else (font if font != null else UITheme.get_num_bold())
+
+	func _draw() -> void:
+		if sim == null:
+			return
+		var f_serif: Font = _get_serif()
+		var f_num: Font = _get_num()
+		var v: Dictionary = sim.vitals
+
+		# Row 1: Single airy frosted-ivory capsule holding 5 slender watercolor ring gauges
+		var cap_r: Rect2 = Rect2(Vector2(0.0, 0.0), Vector2(336.0, 48.0))
+		HudWidgets._draw_soft_pill_shadow(self, cap_r, 24.0, 3.0, 0.14)
+		HudWidgets._draw_pill(self, cap_r, 24.0, Color(0.980, 0.960, 0.920, 0.93), Color("#D4C5AA"), 1.1)
+
+		var specs: Array = [
+			[float(v.get("hp", 100.0)), Color("#CF6D5A"), "heart"],
+			[float(v.get("hyd", 100.0)), Color("#5A9EC2"), "drop"],
+			[float(v.get("hun", 100.0)), Color("#D99346"), "meat"],
+			[float(v.get("nut", 100.0)), Color("#639A6C"), "leaf"],
+			[float(v.get("san", 100.0)), Color("#8B7BB8"), "moon"],
+		]
+		var r_gauge: float = 13.5
+		var spacing: float = 64.0
+		var cy: float = 24.0
+		for i in range(specs.size()):
+			var sp: Array = specs[i]
+			var cx: float = 24.0 + float(i) * spacing
+			var center: Vector2 = Vector2(cx, cy)
+			var val: float = clampf(float(sp[0]), 0.0, 100.0)
+			var pct: float = val / 100.0
+			var fill_col: Color = sp[1]
+			var low: bool = (not sim.cozy_mode) and (val < 28.0)
+			var pulse: float = (0.5 + 0.5 * sin(anim_time * 7.0)) if low else 0.0
+			var arc_col: Color = fill_col.lerp(Color("#D44B3E"), pulse * 0.6)
+
+			draw_arc(center, r_gauge, 0.0, TAU, 28, Color("#E4DAC6"), 3.0, true)
+			if pct > 0.01:
+				draw_arc(center, r_gauge, -PI * 0.5, -PI * 0.5 + TAU * pct, maxi(6, int(ceil(pct * 28.0))), arc_col, 3.0, true)
+
+			_draw_vital_icon(sp[2], center, arc_col, 0.66)
+
+			var num_s: String = str(int(round(val)))
+			draw_string(f_num, Vector2(cx + 18.0, cy + 4.0), num_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#3A3026"))
+
+		# Row 2: Combined condition ivory micro-pill + compact circular buff chips
+		var bx: float = 2.0
+		var by: float = 56.0
+		var temp_v: float = float(v.get("temp", 36.8))
+		var wet_v: float = float(v.get("wet", 0.0))
+		var wound_v: float = float(v.get("wound", 0.0))
+
+		var cond_parts: Array = ["%.1f°" % temp_v]
+		if wet_v > 5.0:
+			cond_parts.append("潮 %d%%" % int(round(wet_v)))
+		if wound_v > 1.0:
+			cond_parts.append("伤 %d" % int(round(wound_v)))
+		if sim.cozy_mode:
+			cond_parts.append("✦ 悠闲")
+		var cond_txt: String = "  ·  ".join(cond_parts)
+		var c_font: Font = f_serif if (sim.cozy_mode or wet_v > 5.0 or wound_v > 1.0) else f_num
+		var tw_c: float = c_font.get_string_size(cond_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		var cw: float = tw_c + 20.0
+		var cr: Rect2 = Rect2(Vector2(bx, by), Vector2(cw, 24.0))
+		HudWidgets._draw_soft_pill_shadow(self, cr, 12.0, 2.0, 0.11)
+		var c_bg: Color = Color(0.980, 0.960, 0.920, 0.92)
+		var c_rim: Color = Color("#D4C5AA")
+		var c_ink: Color = Color("#8A6522") if sim.cozy_mode else Color("#4A3F34")
+		if wound_v > 1.0:
+			c_bg = Color(0.99, 0.92, 0.90, 0.94)
+			c_rim = Color("#D59A8E")
+			c_ink = Color("#A33A29")
+		HudWidgets._draw_pill(self, cr, 12.0, c_bg, c_rim, 1.0)
+		draw_string(c_font, Vector2(bx + 10.0, by + 16.0), cond_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, c_ink)
+		bx += cw + 8.0
+
+		# Compact frosted-ivory Gold Coin pill
+		var g_txt: String = "%d 金" % sim.gold
+		var gw_t: float = f_num.get_string_size(g_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		var gr: Rect2 = Rect2(Vector2(bx, by), Vector2(gw_t + 30.0, 24.0))
+		HudWidgets._draw_soft_pill_shadow(self, gr, 12.0, 2.0, 0.11)
+		HudWidgets._draw_pill(self, gr, 12.0, Color(0.992, 0.968, 0.900, 0.95), Color("#D8B464"), 1.1)
+		draw_circle(Vector2(bx + 12.0, by + 12.0), 5.6, Color("#E3A838"))
+		draw_arc(Vector2(bx + 12.0, by + 12.0), 5.6, 0.0, TAU, 16, Color("#A8731A"), 1.1, true)
+		draw_circle(Vector2(bx + 10.5, by + 10.5), 1.6, Color("#FFF3BD"))
+		draw_string(f_num, Vector2(bx + 21.0, by + 16.0), g_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#7A5314"))
+		bx += gr.size.x + 7.0
+
+		if sim.harbor_tribute_gold > 0:
+			var t_txt: String = "+%d待领" % sim.harbor_tribute_gold
+			var tw_t: float = f_serif.get_string_size(t_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var tr_r: Rect2 = Rect2(Vector2(bx, by), Vector2(tw_t + 16.0, 24.0))
+			HudWidgets._draw_soft_pill_shadow(self, tr_r, 12.0, 2.0, 0.11)
+			HudWidgets._draw_pill(self, tr_r, 12.0, Color(0.985, 0.925, 0.780, 0.96), Color("#D4953E"), 1.1)
+			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), t_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7A4910"))
+			bx += tr_r.size.x + 6.0
+
+		if sim.crew_members.size() > 0 or sim.outposts.size() > 0:
+			var p_txt: String = "战力 %d" % sim.get_fleet_power()
+			var pw_t: float = f_serif.get_string_size(p_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var pr_r: Rect2 = Rect2(Vector2(bx, by), Vector2(pw_t + 16.0, 24.0))
+			HudWidgets._draw_soft_pill_shadow(self, pr_r, 12.0, 2.0, 0.11)
+			HudWidgets._draw_pill(self, pr_r, 12.0, Color(0.900, 0.955, 0.948, 0.95), Color("#6EA5A4"), 1.1)
+			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), p_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#245E61"))
+			bx += pr_r.size.x + 6.0
+
+		var iy: float = by
+		if sim.boat_tier >= 2:
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("fishing_sloop"), Color("#D6994B") if sim.boat_tier >= 3 else Color("#3E8285"))
+		if sim.has_buff("forage_luck"):
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("item_uni_bowl"), Color("#D6994B"))
+		if sim.has_buff("sail_bounty"):
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("item_seafood_feast"), Color("#3E8285"))
+		if bool(v.get("sheltered", false)):
+			bx = _draw_buff_chip(bx, iy, "shelter", null, Color("#4F8E65"))
+		if bool(v.get("warmed", false)):
+			bx = _draw_buff_chip(bx, iy, "fire", null, Color("#D68438"))
+		if sim.has_equip("EchoConch"):
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("item_echo_conch"), Color("#3E8285"))
+		if sim.has_equip("PalmHat"):
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("item_palm_hat"), Color("#A68338"))
+		if sim.has_equip("WilsonBall"):
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("wilson"), Color("#8B7BB8"))
+		if sim.has_equip("TideRake"):
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("item_iron_harpoon"), Color("#D6994B"))
+		if sim.has_equip("FishingNet"):
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("tide_fish_trap"), Color("#3E8285"))
+		if sim.spear_tier() > 0:
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("item_iron_harpoon"), Color("#5A9EC2"))
+		if sim.has_equip("SeaCharm"):
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("coral_totem"), Color("#3E8285"))
+		if sim.has_equip("BrassCompass"):
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("item_compass"), Color("#C4943A"))
+		if sim.has_equip("RadioModule"):
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("item_radio_module"), Color("#C25B4E"))
+
+		# Row 3: Minimalist botanical quest whisper card with 3.5px coastal-teal left accent
+		var ms: Dictionary = sim.get_next_milestone()
+		if not ms.is_empty():
+			var my: float = 89.0
+			var mtxt: String = ms.get("text", "")
+			var tw_m: float = f_serif.get_string_size(mtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var mw: float = 34.0 + tw_m + 18.0
+			var mr: Rect2 = Rect2(Vector2(2.0, my), Vector2(mw, 30.0))
+			if _tag_style != null:
+				draw_style_box(_tag_style, mr)
+			else:
+				HudWidgets._draw_pill(self, mr, 10.0, Color(0.98, 0.96, 0.92, 0.92), Color("#3E8285"), 1.2)
+			var mtex: Texture2D = SpriteLibrary.get_tex(ms.get("icon", "campfire"))
+			if mtex != null:
+				draw_texture_rect(mtex, Rect2(mr.position + Vector2(10, 6), Vector2(18, 18)), false)
+			draw_string(f_serif, mr.position + Vector2(33, 20), mtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UITheme.INK_DARK)
+
+	func _draw_buff_chip(x: float, y: float, vec_kind: String, tex: Texture2D, accent: Color) -> float:
+		var sz: float = 24.0
+		var c: Vector2 = Vector2(x + sz * 0.5, y + sz * 0.5)
+		draw_circle(c + Vector2(0, 1.8), sz * 0.5, Color(0.12, 0.10, 0.07, 0.11))
+		draw_circle(c, sz * 0.5, Color(0.980, 0.960, 0.920, 0.93))
+		draw_arc(c, sz * 0.5, 0.0, TAU, 20, accent.lerp(Color("#D4C5AA"), 0.45), 1.1, true)
+		if tex != null:
+			draw_texture_rect(tex, Rect2(c - Vector2(8.0, 8.0), Vector2(16, 16)), false)
+		else:
+			_draw_vital_icon(vec_kind, c, accent, 0.62)
+		return x + sz + 5.0
+
+	func _draw_vital_icon(kind: String, c: Vector2, col: Color, sc: float = 1.0) -> void:
+		match kind:
+			"heart":
+				draw_circle(c + Vector2(-3.3, -2.2) * sc, 4.0 * sc, col)
+				draw_circle(c + Vector2(3.3, -2.2) * sc, 4.0 * sc, col)
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-7.2, -0.8) * sc, c + Vector2(7.2, -0.8) * sc, c + Vector2(0.0, 7.2) * sc
+				]), col)
+			"drop":
+				draw_circle(c + Vector2(0.0, 2.3) * sc, 4.9 * sc, col)
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-4.5, 1.0) * sc, c + Vector2(4.5, 1.0) * sc, c + Vector2(0.0, -7.4) * sc
+				]), col)
+			"meat":
+				draw_circle(c + Vector2(-1.5, -1.0) * sc, 5.1 * sc, col)
+				draw_line(c + Vector2(1.8, 1.8) * sc, c + Vector2(6.5, 6.0) * sc, col, 2.4 * sc, true)
+				draw_circle(c + Vector2(7.1, 5.1) * sc, 1.7 * sc, col)
+				draw_circle(c + Vector2(5.2, 7.0) * sc, 1.7 * sc, col)
+			"leaf":
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-6.2, 4.8) * sc, c + Vector2(-2.0, -6.2) * sc,
+					c + Vector2(6.8, -5.2) * sc, c + Vector2(2.8, 5.2) * sc
+				]), col)
+				draw_line(c + Vector2(-5.5, 4.5) * sc, c + Vector2(4.5, -3.5) * sc, Color(0.98, 0.96, 0.92, 0.72), 1.3 * sc, true)
+			"moon":
+				# Analytically computed simple crescent (zero self-intersection, crisp tips)
+				var pts: PackedVector2Array = PackedVector2Array()
+				var outer_r: float = 6.2 * sc
+				var inner_r: float = 4.9 * sc
+				var oc: Vector2 = Vector2(2.9, -0.5) * sc
+				var d_cc: float = oc.length()
+				var base_ang: float = atan2(oc.y, oc.x)
+				var cos_o: float = clampf((outer_r * outer_r + d_cc * d_cc - inner_r * inner_r) / (2.0 * outer_r * d_cc), -1.0, 1.0)
+				var half_o: float = acos(cos_o)
+				for k in range(15):
+					var a: float = lerpf(base_ang + half_o, base_ang + TAU - half_o, float(k) / 14.0)
+					pts.append(c + Vector2(cos(a), sin(a)) * outer_r)
+				var p_start: Vector2 = pts[pts.size() - 1] - (c + oc)
+				var p_end: Vector2 = pts[0] - (c + oc)
+				var ang_s: float = atan2(p_start.y, p_start.x)
+				var ang_e: float = atan2(p_end.y, p_end.x)
+				if ang_e > ang_s:
+					ang_e -= TAU
+				for k in range(1, 12):
+					var ai: float = lerpf(ang_s, ang_e, float(k) / 12.0)
+					pts.append(c + oc + Vector2(cos(ai), sin(ai)) * inner_r)
+				draw_colored_polygon(pts, col)
+			"shelter":
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-7.0, 1.0) * sc, c + Vector2(0.0, -6.2) * sc, c + Vector2(7.0, 1.0) * sc
+				]), col)
+				draw_rect(Rect2(c + Vector2(-4.6, 1.0) * sc, Vector2(9.2, 5.6) * sc), col, true)
+			"fire":
+				draw_circle(c + Vector2(0.0, 2.0) * sc, 4.6 * sc, col)
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-4.2, 2.0) * sc, c + Vector2(0.0, -7.0) * sc, c + Vector2(4.2, 2.0) * sc
+				]), col)
+
+
+class ClockTideMinimapWidget:
+	extends Control
+
+	signal chart_clicked
+
+	var sim: IslandSimulation
+	var font: Font
+	var serif_font: Font
+	var num_font: Font
+	var anim_time: float = 0.0
+	var _map_tex: ImageTexture
+	var _dial_style: StyleBoxFlat
+
+	const COMPASS_CENTER: Vector2 = Vector2(208.0, 60.0)
+	const CHART_RADIUS: float = 52.0
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(268, 120)
+		mouse_filter = Control.MOUSE_FILTER_PASS
+		_dial_style = UITheme.dial_frame()
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.position.distance_to(COMPASS_CENTER) <= CHART_RADIUS + 6.0:
+				chart_clicked.emit()
+				accept_event()
+
+	func _get_serif() -> Font:
+		return serif_font if serif_font != null else (font if font != null else UITheme.get_serif_bold())
+
+	func _get_num() -> Font:
+		return num_font if num_font != null else (font if font != null else UITheme.get_num_bold())
+
+	func bake_minimap() -> void:
+		var sz: int = 160
+		var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+		var c: float = (sz - 1) * 0.5
+		var max_r: float = sz * 0.5 - 2.0
+		for py in range(sz):
+			var wz: float = lerpf(TerrainData.WORLD_MAX_Z + 8.0, TerrainData.WORLD_MIN_Z - 8.0, float(py) / float(sz - 1))
+			for px in range(sz):
+				var dx: float = float(px) - c
+				var dy: float = float(py) - c
+				var dist: float = sqrt(dx * dx + dy * dy)
+				if dist > max_r + 1.0:
+					img.set_pixel(px, py, Color(0, 0, 0, 0))
+					continue
+				var wx: float = lerpf(TerrainData.WORLD_MIN_X - 8.0, TerrainData.WORLD_MAX_X + 8.0, float(px) / float(sz - 1))
+				var h: float = TerrainData.sample_height(wx, wz)
+				var col: Color
+				if h < -0.58:
+					col = Color("#5D96A8") # Airy watercolor coastal sea
+				elif h < -0.18:
+					col = Color("#89C1BC") # Translucent lagoon aqua
+				elif h < -0.02:
+					col = Color("#7F6C56") # Soft sepia shoreline edge
+				elif h < 0.78:
+					col = Color("#EEDBB3") # Sunlit cream sand
+				elif h < 2.2:
+					col = Color("#8AB478") # Pastel sage meadow
+				else:
+					col = Color("#8B8278") # Soft basalt stone
+				var grain: float = fmod(sin(float(px) * 12.9898 + float(py) * 78.233) * 43758.5453, 1.0)
+				col = col.lightened((grain - 0.5) * 0.045)
+				if h < -0.18:
+					var on_axis: bool = absf(dx) < 0.75 or absf(dy) < 0.75 or absf(absf(dx) - absf(dy)) < 0.8
+					if on_axis:
+						col = col.lerp(Color("#EEF7F6"), 0.22)
+				var edge_t: float = clampf((dist - (max_r - 12.0)) / 12.0, 0.0, 1.0)
+				col = col.darkened(edge_t * 0.14)
+				col.a = clampf((max_r + 1.0 - dist) * 0.9, 0.0, 1.0)
+				img.set_pixel(px, py, col)
+		_map_tex = ImageTexture.create_from_image(img)
+
+	func _world_to_mini(wx: float, wz: float) -> Vector2:
+		var u: float = (wx - (TerrainData.WORLD_MIN_X - 8.0)) / ((TerrainData.WORLD_MAX_X + 8.0) - (TerrainData.WORLD_MIN_X - 8.0))
+		var v: float = ((TerrainData.WORLD_MAX_Z + 8.0) - wz) / ((TerrainData.WORLD_MAX_Z + 8.0) - (TerrainData.WORLD_MIN_Z - 8.0))
+		var rel: Vector2 = (Vector2(u, v) - Vector2(0.5, 0.5)) * (CHART_RADIUS * 2.0)
+		var max_pin: float = CHART_RADIUS - 8.0
+		if rel.length() > max_pin:
+			rel = rel.normalized() * max_pin
+		return COMPASS_CENTER + rel
+
+	var _draw_accum: float = -1.0
+
+	func _process(delta: float) -> void:
+		anim_time += delta
+		if _draw_accum < 0.0:
+			_draw_accum = 0.0
+			queue_redraw()
+			return
+		_draw_accum += delta
+		if _draw_accum >= 0.05:
+			_draw_accum = 0.0
+			queue_redraw()
+
+	func _draw() -> void:
+		if sim == null:
+			return
+		var f_serif: Font = _get_serif()
+		var f_num: Font = _get_num()
+
+		# Left Card: Airy Frosted-Ivory Time & Tide Sparkline Card
+		var dial_r: Rect2 = Rect2(Vector2(0.0, 4.0), Vector2(138.0, 112.0))
+		if _dial_style != null:
+			draw_style_box(_dial_style, dial_r)
+		else:
+			HudWidgets._draw_pill(self, dial_r, 16.0, Color(0.98, 0.96, 0.92, 0.92), Color("#D4C5AA"), 1.0)
+
+		_draw_weather_glyph(Vector2(21.0, 23.0))
+		draw_string(f_serif, Vector2(34.0, 28.0), "第 %d 天" % sim.day, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.INK_DARK)
+		var c_txt: String = sim.clock_str()
+		var cw: float = f_num.get_string_size(c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		draw_string(f_num, Vector2(126.0 - cw, 28.0), c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#75685A"))
+
+		draw_line(Vector2(12.0, 39.0), Vector2(126.0, 39.0), Color(0.76, 0.69, 0.58, 0.45), 1.0, true)
+
+		var wave_col: Color = Color("#28646B") if sim.is_sandbar_exposed() else (Color("#B5533E") if sim.tide_phase == "HighTide" else Color("#3E8285"))
+		var arrow_s: String = "↑" if sim.tide_phase in ["Rising", "HighTide"] else "↓"
+		draw_string(f_num, Vector2(12.0, 56.0), "%s %+.1fm" % [arrow_s, sim.tide_height], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, wave_col)
+
+		var tag_s: String = "沙洲" if sim.is_sandbar_exposed() else ("高潮" if sim.tide_phase == "HighTide" else "潮汐")
+		var tw_s: float = f_serif.get_string_size(tag_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		var pill_r: Rect2 = Rect2(Vector2(126.0 - (tw_s + 12.0), 44.0), Vector2(tw_s + 12.0, 16.0))
+		var p_fill: Color = Color(0.24, 0.51, 0.52, 0.14) if not (sim.tide_phase == "HighTide") else Color(0.71, 0.33, 0.24, 0.14)
+		HudWidgets._draw_pill(self, pill_r, 8.0, p_fill, Color(0, 0, 0, 0), 0.0)
+		draw_string(f_serif, pill_r.position + Vector2(6.0, 12.0), tag_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, wave_col)
+
+		# Minimalist seafoam-mist tide sparkline
+		var wave_r: Rect2 = Rect2(Vector2(10.0, 66.0), Vector2(118.0, 38.0))
+		HudWidgets._draw_pill(self, wave_r, 10.0, Color(0.24, 0.51, 0.52, 0.08), Color(0.24, 0.51, 0.52, 0.16), 1.0)
+		var sandbar_y: float = wave_r.position.y + wave_r.size.y * 0.68
+		for sx in range(0, int(wave_r.size.x) - 14, 9):
+			draw_line(
+				Vector2(wave_r.position.x + 8 + sx, sandbar_y),
+				Vector2(wave_r.position.x + 12 + sx, sandbar_y),
+				Color("#D4A857"), 1.0
+			)
+		var phase_now: float = (sim.total_hours / 12.0) * TAU + 0.55
+		var wpts: PackedVector2Array = PackedVector2Array()
+		var fill_pts: PackedVector2Array = PackedVector2Array()
+		fill_pts.append(Vector2(wave_r.position.x + 6.0, wave_r.end.y - 4.0))
+		for k in range(25):
+			var u: float = float(k) / 24.0
+			var ph: float = phase_now + (u - 0.5) * TAU
+			var wy_norm: float = clampf(0.5 - cos(ph) * 0.30, 0.20, 0.80)
+			var pt: Vector2 = Vector2(wave_r.position.x + 6.0 + u * (wave_r.size.x - 12.0), wave_r.position.y + wy_norm * wave_r.size.y)
+			wpts.append(pt)
+			fill_pts.append(pt)
+		fill_pts.append(Vector2(wave_r.end.x - 6.0, wave_r.end.y - 4.0))
+		draw_colored_polygon(fill_pts, Color(wave_col.r, wave_col.g, wave_col.b, 0.18))
+		draw_polyline(wpts, wave_col, 2.0, true)
+
+		var cur_wy: float = wave_r.position.y + clampf(0.5 - (sim.tide_height / 0.85) * 0.30, 0.20, 0.80) * wave_r.size.y
+		var dot_p: Vector2 = Vector2(wave_r.position.x + wave_r.size.x * 0.5, cur_wy)
+		draw_circle(dot_p, 5.2, Color(wave_col.r, wave_col.g, wave_col.b, 0.22))
+		draw_circle(dot_p, 3.2, Color("#FAF6EC"))
+		draw_arc(dot_p, 3.2, 0.0, TAU, 16, wave_col, 1.5, true)
+
+		# Right: Bright Watercolor Circular Sea-Chart under matte ivory double-hairline bezel
+		draw_circle(COMPASS_CENTER + Vector2(0.0, 4.0), CHART_RADIUS + 4.5, Color(0.12, 0.10, 0.07, 0.16))
+		if _map_tex != null:
+			draw_texture_rect(
+				_map_tex,
+				Rect2(COMPASS_CENTER - Vector2(CHART_RADIUS, CHART_RADIUS), Vector2(CHART_RADIUS * 2.0, CHART_RADIUS * 2.0)),
+				false
+			)
+		else:
+			draw_circle(COMPASS_CENTER, CHART_RADIUS, Color("#5D96A8"))
+
+		if sim.is_sandbar_exposed():
+			var s_l: Vector2 = _world_to_mini(32.0, 0.0)
+			var s_r: Vector2 = _world_to_mini(60.0, 0.0)
+			var pulse_s: float = 0.72 + 0.28 * sin(anim_time * 4.5)
+			draw_line(s_l, s_r, Color(0.96, 0.84, 0.48, pulse_s), 3.6, true)
+
+		var peak_p: Vector2 = _world_to_mini(TerrainData.HIGHLAND_PEAK.x, TerrainData.HIGHLAND_PEAK.y)
+		draw_colored_polygon(PackedVector2Array([peak_p + Vector2(0, -4.0), peak_p + Vector2(3.6, 2.5), peak_p + Vector2(-3.6, 2.5)]), Color("#E08448"))
+
+		var wreck_p: Vector2 = _world_to_mini(73.0, -3.0)
+		draw_colored_polygon(PackedVector2Array([wreck_p + Vector2(0, -3.5), wreck_p + Vector2(3.5, 0), wreck_p + Vector2(0, 3.5), wreck_p + Vector2(-3.5, 0)]), Color("#F5D878"))
+
+		var lh_p: Vector2 = _world_to_mini(TerrainData.LIGHTHOUSE_POS.x, TerrainData.LIGHTHOUSE_POS.y)
+		if sim.lighthouse_repaired:
+			draw_circle(lh_p, 5.5 + sin(anim_time * 4.0) * 1.0, Color(1.0, 0.92, 0.55, 0.42))
+		draw_circle(lh_p, 3.0, Color("#C85245"))
+		draw_circle(lh_p, 1.3, Color("#FAF6EC"))
+
+		var tm_p: Vector2 = _world_to_mini(TerrainData.TOTEM_POS.x, TerrainData.TOTEM_POS.y)
+		draw_arc(tm_p, 3.2, 0.0, TAU, 16, Color("#4ACFC0") if not sim.totem_activated else Color("#90ADA9"), 1.5, true)
+
+		# Merchant Ship amber harbor pin
+		var merch_p: Vector2 = _world_to_mini(TerrainData.MERCHANT_POS.x, TerrainData.MERCHANT_POS.y)
+		draw_circle(merch_p, 4.2 + sin(anim_time * 3.2) * 0.6, Color(0.98, 0.82, 0.36, 0.42))
+		draw_colored_polygon(PackedVector2Array([merch_p + Vector2(0, -3.5), merch_p + Vector2(3.5, 2.5), merch_p + Vector2(-3.5, 2.5)]), Color("#E8A438"))
+
+		# Exposed intertidal foraging flecks (warm gold) & live offshore fishing grounds (aqua/gold)
+		for fs in sim.forage_spots:
+			if sim.is_forage_spot_exposed(fs):
+				var fsp: Vector2 = _world_to_mini(float(fs["x"]), float(fs["z"]))
+				draw_circle(fsp, 1.8, Color("#FFE080"))
+		for fg in sim.fishing_spots:
+			if bool(fg.get("alive", true)) and sim.is_sector_unlocked(String(fg.get("sector", "home_bay"))):
+				var fgp: Vector2 = _world_to_mini(float(fg["x"]), float(fg["z"]))
+				draw_circle(fgp, 2.2 if int(fg["tier"]) >= 3 else 1.7, Color("#F6CE58") if int(fg["tier"]) >= 3 else Color("#6CECE0"))
+
+		# M2 Outpost flag markers (teal-gold diamond if conquered, coral-red pennant if wild)
+		for op in ItemDatabase.OUTPOSTS:
+			if not sim.is_sector_unlocked(String(op["sector"])):
+				continue
+			var opp: Vector2 = _world_to_mini(float(op["x"]), float(op["z"]))
+			if bool(sim.outposts.get(String(op["id"]), false)):
+				var dpts: PackedVector2Array = PackedVector2Array([
+					opp + Vector2(0, -3.8), opp + Vector2(3.4, 0),
+					opp + Vector2(0, 3.8), opp + Vector2(-3.4, 0),
+				])
+				draw_colored_polygon(dpts, Color("#4ACFC0"))
+				draw_polyline(PackedVector2Array([dpts[0], dpts[1], dpts[2], dpts[3], dpts[0]]), Color("#F5D878"), 1.0, true)
+			else:
+				draw_circle(opp, 3.6 + sin(anim_time * 3.8) * 0.5, Color(0.85, 0.33, 0.27, 0.32))
+				draw_colored_polygon(PackedVector2Array([
+					opp + Vector2(-1.2, -3.8), opp + Vector2(3.8, -1.6), opp + Vector2(-1.2, 0.8),
+				]), Color("#D85346"))
+				draw_line(opp + Vector2(-1.2, -3.8), opp + Vector2(-1.2, 3.5), Color("#FAF6EC"), 1.2, true)
+
+		# Mist fog veils over locked outer sea sectors
+		for sid in ["east_reef", "south_coral", "west_mist", "north_lighthouse"]:
+			if sim.is_sector_unlocked(sid):
+				continue
+			var sec: Dictionary = TerrainData.SEA_SECTORS[sid]
+			var scp: Vector2 = _world_to_mini(sec["center"].x, sec["center"].y)
+			draw_circle(scp, 16.5, Color(0.92, 0.94, 0.92, 0.66))
+			draw_arc(scp, 16.5, 0.0, TAU, 20, Color(0.68, 0.72, 0.68, 0.75), 1.0, true)
+			draw_circle(scp, 2.2, Color("#6D7470"))
+
+		if not sim.active_event.is_empty():
+			var ev_p: Vector2 = _world_to_mini(float(sim.active_event["x"]), float(sim.active_event["z"]))
+			var er: float = 3.8 + fmod(anim_time * 4.0, 4.0)
+			draw_arc(ev_p, er, 0.0, TAU, 16, Color(0.95, 0.80, 0.36, 1.0 - (er - 3.8) / 4.0), 1.5, true)
+			draw_circle(ev_p, 2.3, Color("#F5D06A"))
+
+		for e in sim.tide_echoes:
+			if bool(e.get("found", false)):
+				continue
+			var ep: Vector2 = _world_to_mini(float(e["x"]), float(e["z"]))
+			var pulse_e: float = 0.70 + 0.30 * sin(anim_time * 4.0 + float(e["x"]) * 0.2)
+			draw_circle(ep, 4.2 * pulse_e, Color(0.92, 0.98, 0.96, 0.45))
+			var spts: PackedVector2Array = PackedVector2Array()
+			for k in range(8):
+				var rr: float = 3.5 if (k % 2 == 0) else 1.4
+				var aa: float = -PI * 0.5 + float(k) * (TAU / 8.0)
+				spts.append(ep + Vector2(cos(aa) * rr, sin(aa) * rr))
+			draw_colored_polygon(spts, Color("#FAF6EC").lerp(Color("#6CE3D8"), 0.40))
+
+		for b in sim.buildings:
+			var bp: Vector2 = _world_to_mini(float(b["x"]), float(b["z"]))
+			if b["type"] == "Campfire":
+				draw_circle(bp, 2.1, Color("#E58A3E") if bool(b["is_lit"]) else Color("#8C8275"))
+			elif b["type"] == "SignalBeacon":
+				draw_circle(bp, 3.0, Color("#F2CB57"))
+			elif b["type"] == "Raft":
+				draw_colored_polygon(PackedVector2Array([bp + Vector2(0, -3.0), bp + Vector2(3.0, 2.0), bp + Vector2(-3.0, 2.0)]), Color("#FAF0D2"))
+			elif b["type"] in ["Hammock", "WindChime", "TeaStove"]:
+				draw_circle(bp, 2.1, Color("#F0B17A"))
+			else:
+				draw_rect(Rect2(bp - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), Color("#EFE2B8"), true)
+
+		if not sim.cat_state.is_empty():
+			var cp: Vector2 = _world_to_mini(float(sim.cat_state.get("x", 16.5)), float(sim.cat_state.get("z", -16.0)))
+			draw_circle(cp, 2.8, Color("#FAF6EC"))
+			draw_circle(cp, 2.0, Color("#E89242"))
+
+		var pp: Vector2 = _world_to_mini(sim.player_pos.x, sim.player_pos.y)
+		draw_circle(pp, 4.4 + sin(anim_time * 4.5) * 0.8, Color(0.98, 0.96, 0.92, 0.44))
+		draw_circle(pp, 3.0, Color("#2D261F"))
+		draw_circle(pp, 2.0, Color("#FAF6EC"))
+
+		# Matte Ivory Double-Hairline Circular Compass Bezel (no chunky rope!)
+		draw_arc(COMPASS_CENTER, CHART_RADIUS + 2.5, 0.0, TAU, 56, Color("#FAF6EC"), 5.0, true)
+		draw_arc(COMPASS_CENTER, CHART_RADIUS + 5.0, 0.0, TAU, 56, Color("#C9BBA2"), 1.2, true)
+		draw_arc(COMPASS_CENTER, CHART_RADIUS - 0.3, 0.0, TAU, 56, Color("#D4B46A"), 1.0, true)
+
+		var n_w: float = f_serif.get_string_size("N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		draw_string(f_serif, COMPASS_CENTER + Vector2(-n_w * 0.5, -39.5) + Vector2(0.0, 0.8), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.18, 0.15, 0.12, 0.45))
+		draw_string(f_serif, COMPASS_CENTER + Vector2(-n_w * 0.5, -40.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#FAF6EC"))
+
+	func _draw_weather_glyph(c: Vector2) -> void:
+		if sim.is_night():
+			draw_circle(c, 5.2, Color("#8B7BB8"))
+			draw_circle(c + Vector2(2.4, -1.3), 4.2, Color(0.980, 0.960, 0.920, 0.96))
+			return
+		match sim.weather:
+			"Typhoon":
+				draw_arc(c, 5.6, 0.0, TAU * 0.75, 12, Color("#C25B4E"), 1.8, true)
+				draw_arc(c, 2.9, PI, TAU * 1.4, 10, Color("#D6994B"), 1.4, true)
+			"Rain", "StormWarning":
+				draw_circle(c + Vector2(-2.2, -1.0), 3.6, Color("#9BB9C4"))
+				draw_circle(c + Vector2(2.0, -0.6), 3.0, Color("#9BB9C4"))
+				draw_line(c + Vector2(-2.0, 3.6), c + Vector2(-2.8, 6.2), Color("#5A9EC2"), 1.3)
+				draw_line(c + Vector2(2.0, 3.6), c + Vector2(1.2, 6.2), Color("#5A9EC2"), 1.3)
+			"Heatwave":
+				draw_circle(c, 4.4, Color("#D97A42"))
+				for i in range(6):
+					var a: float = float(i) * (TAU / 6.0)
+					draw_line(c + Vector2(cos(a), sin(a)) * 6.0, c + Vector2(cos(a), sin(a)) * 8.0, Color("#E5A355"), 1.2)
+			_:
+				draw_circle(c, 4.2, Color("#E0A84B"))
+				for i in range(8):
+					var a: float = float(i) * (TAU / 8.0)
+					draw_line(c + Vector2(cos(a), sin(a)) * 6.0, c + Vector2(cos(a), sin(a)) * 7.6, Color("#E5BA68"), 1.1)

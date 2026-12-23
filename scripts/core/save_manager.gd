@@ -1,0 +1,415 @@
+class_name SaveManager
+extends RefCounted
+
+const DEFAULT_DIR: String = "user://saves"
+
+
+static func _ensure_dir(base_dir: String) -> void:
+	if not DirAccess.dir_exists_absolute(base_dir):
+		DirAccess.make_dir_recursive_absolute(base_dir)
+
+
+static func _slot_path(slot_id: int, base_dir: String) -> String:
+	return base_dir.path_join("slot_%d.json" % slot_id)
+
+
+static func _meta_path(base_dir: String) -> String:
+	return base_dir.path_join("meta.json")
+
+
+static func serialize_sim(sim: IslandSimulation) -> Dictionary:
+	var dt: Dictionary = Time.get_datetime_dict_from_system()
+	var saved_at: String = "%02d-%02d %02d:%02d" % [int(dt.get("month", 1)), int(dt.get("day", 1)), int(dt.get("hour", 0)), int(dt.get("minute", 0))]
+	return {
+		"version": 10,
+		"saved_at": saved_at,
+		"day": sim.day,
+		"hour": sim.hour,
+		"total_hours": sim.total_hours,
+		"time_scale": sim.time_scale,
+		"end_state": sim.end_state,
+		"typhoon_survived": sim.typhoon_survived,
+		"death_reason": sim.death_reason,
+		"cozy_mode": sim.cozy_mode,
+		"story_chapter": sim.story_chapter,
+		"unlocked_chapters": sim.unlocked_chapters.duplicate(true),
+		"story_log": sim.story_log.duplicate(true),
+		"tide_echoes": sim.tide_echoes.duplicate(true),
+		"cat_state": sim.cat_state.duplicate(true),
+		"star_tide_unlocked": sim.star_tide_unlocked,
+		"visited_biomes": sim.visited_biomes.duplicate(true),
+		"gold": sim.gold,
+		"boat_tier": sim.boat_tier,
+		"unlocked_sectors": sim.unlocked_sectors.duplicate(true),
+		"seafood_caught": sim.seafood_caught.duplicate(true),
+		"market_hot_items": sim.market_hot_items.duplicate(true),
+		"active_buffs": sim.active_buffs.duplicate(true),
+		"merchant_last_day": sim.merchant_last_day,
+		"forage_spots": sim.forage_spots.duplicate(true),
+		"fishing_spots": sim.fishing_spots.duplicate(true),
+		"crew_members": sim.crew_members.duplicate(true),
+		"outposts": sim.outposts.duplicate(true),
+		"harbor_tribute_gold": sim.harbor_tribute_gold,
+		"harbor_tribute_items": sim.harbor_tribute_items.duplicate(true),
+		"last_tribute_day": sim.last_tribute_day,
+		"active_expedition": sim.active_expedition.duplicate(true),
+		"completed_expeditions": sim.completed_expeditions,
+		"player_pos": [sim.player_pos.x, sim.player_pos.y],
+		"facing_left": sim.facing_left,
+		"in_raft": sim.in_raft,
+		"raft_id": sim.raft_id,
+		"lighthouse_repaired": sim.lighthouse_repaired,
+		"totem_activated": sim.totem_activated,
+		"event_cooldown_h": sim.event_cooldown_h,
+		"events_completed": sim.events_completed,
+		"last_autosave_day": sim.last_autosave_day,
+		"next_id": sim._next_id,
+		"drift_timer": sim._drift_timer,
+		"last_tide_was_high": sim._last_tide_was_high,
+		"stats": sim.stats.duplicate(true),
+		"vitals": sim.vitals.duplicate(true),
+		"inventory": sim.inventory.duplicate(true),
+		"handbook": sim.handbook.duplicate(true),
+		"nodes": sim.nodes.duplicate(true),
+		"drift_items": sim.drift_items.duplicate(true),
+		"buildings": sim.buildings.duplicate(true),
+		"crabs": sim.crabs.duplicate(true),
+		"fish_schools": sim.fish_schools.duplicate(true),
+		"cabin_rooms": sim.cabin_rooms.duplicate(true),
+		"active_event": sim.active_event.duplicate(true),
+	}
+
+
+static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
+	if data.is_empty() or not data.has("day") or not data.has("inventory"):
+		return false
+	sim.day = int(data.get("day", 1))
+	sim.hour = float(data.get("hour", 7.5))
+	sim.total_hours = float(data.get("total_hours", 7.5))
+	sim.time_scale = float(data.get("time_scale", 1.0))
+	sim.end_state = String(data.get("end_state", "Playing"))
+	sim.typhoon_survived = bool(data.get("typhoon_survived", false))
+	sim.death_reason = String(data.get("death_reason", ""))
+	sim.cozy_mode = bool(data.get("cozy_mode", false))
+	sim.story_chapter = int(data.get("story_chapter", 0))
+	sim.unlocked_chapters = []
+	if data.has("unlocked_chapters") and typeof(data["unlocked_chapters"]) == TYPE_ARRAY:
+		for cv in data["unlocked_chapters"]:
+			var ci: int = int(cv)
+			if not (ci in sim.unlocked_chapters):
+				sim.unlocked_chapters.append(ci)
+	else:
+		for ci in range(1, sim.story_chapter + 1):
+			sim.unlocked_chapters.append(ci)
+	sim.story_log = data.get("story_log", []).duplicate(true)
+	if data.has("tide_echoes") and data["tide_echoes"].size() > 0:
+		sim.tide_echoes = data["tide_echoes"].duplicate(true)
+	else:
+		sim.tide_echoes = StoryManager.build_initial_echoes()
+	if data.has("cat_state") and typeof(data["cat_state"]) == TYPE_DICTIONARY:
+		sim.cat_state = data["cat_state"].duplicate(true)
+	sim.star_tide_unlocked = bool(data.get("star_tide_unlocked", false))
+	if data.has("visited_biomes") and typeof(data["visited_biomes"]) == TYPE_DICTIONARY:
+		sim.visited_biomes = data["visited_biomes"].duplicate(true)
+	else:
+		sim.visited_biomes = {"Beach": true}
+	sim.biome_banner_text = ""
+	sim.biome_banner_sub = ""
+	sim.biome_banner_timer = 0.0
+	sim.memory_whisper_title = ""
+	sim.memory_whisper_body = ""
+	sim.memory_whisper_timer = 0.0
+	sim.gold = int(data.get("gold", 30))
+	sim.boat_tier = clampi(int(data.get("boat_tier", 1)), 1, 3)
+	if data.has("unlocked_sectors") and typeof(data["unlocked_sectors"]) == TYPE_DICTIONARY:
+		sim.unlocked_sectors = data["unlocked_sectors"].duplicate(true)
+	else:
+		sim.unlocked_sectors = {"home_bay": true}
+	if data.has("seafood_caught") and typeof(data["seafood_caught"]) == TYPE_DICTIONARY:
+		sim.seafood_caught = {}
+		for sk in data["seafood_caught"].keys():
+			sim.seafood_caught[String(sk)] = int(data["seafood_caught"][sk])
+	else:
+		sim.seafood_caught = {}
+	if data.has("market_hot_items") and typeof(data["market_hot_items"]) == TYPE_ARRAY:
+		sim.market_hot_items = data["market_hot_items"].duplicate(true)
+	else:
+		sim.market_hot_items = []
+	if data.has("active_buffs") and typeof(data["active_buffs"]) == TYPE_DICTIONARY:
+		sim.active_buffs = {}
+		for bk in data["active_buffs"].keys():
+			sim.active_buffs[String(bk)] = float(data["active_buffs"][bk])
+	else:
+		sim.active_buffs = {}
+	sim.merchant_last_day = int(data.get("merchant_last_day", sim.day))
+	if data.has("forage_spots") and typeof(data["forage_spots"]) == TYPE_ARRAY and data["forage_spots"].size() > 0:
+		sim.forage_spots = []
+		for fs in data["forage_spots"]:
+			sim.forage_spots.append({
+				"id": int(fs["id"]), "x": float(fs["x"]), "z": float(fs["z"]),
+				"kind": String(fs["kind"]), "min_tide_expose": float(fs["min_tide_expose"]),
+				"sector": String(fs.get("sector", "home_bay")),
+				"looted": bool(fs.get("looted", false)), "seed": float(fs.get("seed", 0.0)),
+				"y": float(fs.get("y", TerrainData.sample_height(float(fs["x"]), float(fs["z"])))),
+			})
+	if data.has("fishing_spots") and typeof(data["fishing_spots"]) == TYPE_ARRAY and data["fishing_spots"].size() > 0:
+		sim.fishing_spots = []
+		for fg in data["fishing_spots"]:
+			sim.fishing_spots.append({
+				"id": int(fg["id"]), "x": float(fg["x"]), "z": float(fg["z"]),
+				"tier": int(fg["tier"]), "name": String(fg["name"]),
+				"sector": String(fg.get("sector", "home_bay")),
+				"alive": bool(fg.get("alive", true)), "respawn_h": float(fg.get("respawn_h", 0.0)),
+				"seed": float(fg.get("seed", 0.0)),
+			})
+	if data.has("crew_members") and typeof(data["crew_members"]) == TYPE_DICTIONARY:
+		sim.crew_members = data["crew_members"].duplicate(true)
+	else:
+		sim.crew_members = {}
+	if data.has("outposts") and typeof(data["outposts"]) == TYPE_DICTIONARY:
+		sim.outposts = data["outposts"].duplicate(true)
+	else:
+		sim.outposts = {}
+	sim.harbor_tribute_gold = int(data.get("harbor_tribute_gold", 0))
+	if data.has("harbor_tribute_items") and typeof(data["harbor_tribute_items"]) == TYPE_DICTIONARY:
+		sim.harbor_tribute_items = {}
+		for tk in data["harbor_tribute_items"].keys():
+			sim.harbor_tribute_items[String(tk)] = int(data["harbor_tribute_items"][tk])
+	else:
+		sim.harbor_tribute_items = {}
+	sim.last_tribute_day = int(data.get("last_tribute_day", sim.day))
+	if data.has("active_expedition") and typeof(data["active_expedition"]) == TYPE_DICTIONARY:
+		sim.active_expedition = data["active_expedition"].duplicate(true)
+	else:
+		sim.active_expedition = {}
+	sim.completed_expeditions = int(data.get("completed_expeditions", 0))
+	sim.active_story = {}
+
+	var pp: Array = data.get("player_pos", [TerrainData.PLAYER_SPAWN.x, TerrainData.PLAYER_SPAWN.y])
+	if pp.size() >= 2:
+		sim.player_pos = Vector2(float(pp[0]), float(pp[1]))
+	sim.facing_left = bool(data.get("facing_left", false))
+	sim.is_moving = false
+	sim.is_sprinting = false
+	sim.in_raft = bool(data.get("in_raft", false))
+	sim.raft_id = int(data.get("raft_id", -1))
+	sim.lighthouse_repaired = bool(data.get("lighthouse_repaired", false))
+	sim.totem_activated = bool(data.get("totem_activated", false))
+	sim.event_cooldown_h = float(data.get("event_cooldown_h", 10.0))
+	sim.events_completed = int(data.get("events_completed", 0))
+	sim.last_autosave_day = int(data.get("last_autosave_day", sim.day))
+	sim._next_id = int(data.get("next_id", 200))
+	sim._drift_timer = float(data.get("drift_timer", 0.0))
+	sim._last_tide_was_high = bool(data.get("last_tide_was_high", false))
+
+	sim.stats = {}
+	for k in data.get("stats", {}).keys():
+		sim.stats[k] = int(data["stats"][k])
+
+	sim.vitals = {}
+	for k in data.get("vitals", {}).keys():
+		var val = data["vitals"][k]
+		if k in ["sheltered", "warmed", "in_water"]:
+			sim.vitals[k] = bool(val)
+		else:
+			sim.vitals[k] = float(val)
+
+	sim.inventory = {}
+	for k in data.get("inventory", {}).keys():
+		var cnt: int = int(data["inventory"][k])
+		if cnt > 0:
+			sim.inventory[k] = cnt
+
+	if data.has("handbook"):
+		sim.handbook = data["handbook"].duplicate(true)
+
+	sim.nodes.clear()
+	for n in data.get("nodes", []):
+		sim.nodes.append({
+			"id": int(n["id"]), "kind": String(n["kind"]),
+			"x": float(n["x"]), "z": float(n["z"]), "y": float(n["y"]),
+			"ch": int(n["ch"]), "max_ch": int(n["max_ch"]),
+			"regrow_h": float(n.get("regrow_h", 0.0)),
+		})
+
+	sim.drift_items.clear()
+	for d in data.get("drift_items", []):
+		sim.drift_items.append({
+			"id": int(d["id"]), "kind": String(d["kind"]),
+			"item": String(d["item"]), "amt": int(d["amt"]),
+			"x": float(d["x"]), "z": float(d["z"]),
+			"landed": bool(d["landed"]), "seed": float(d.get("seed", 0.0)),
+		})
+
+	sim.buildings.clear()
+	for b in data.get("buildings", []):
+		sim.buildings.append({
+			"id": int(b["id"]), "type": String(b["type"]),
+			"x": float(b["x"]), "z": float(b["z"]), "y": float(b["y"]),
+			"dur": float(b["dur"]), "max_dur": float(b["max_dur"]),
+			"is_lit": bool(b.get("is_lit", false)),
+			"fuel": float(b.get("fuel", 0.0)),
+			"water": float(b.get("water", 0.0)),
+			"fish": int(b.get("fish", 0)),
+			"cd_until": float(b.get("cd_until", 0.0)),
+		})
+
+	sim.crabs.clear()
+	for c in data.get("crabs", []):
+		sim.crabs.append({
+			"id": int(c["id"]),
+			"x": float(c["x"]), "z": float(c["z"]),
+			"home_x": float(c["home_x"]), "home_z": float(c["home_z"]),
+			"dir": float(c["dir"]), "move_t": float(c["move_t"]),
+			"alive": bool(c["alive"]), "respawn_h": float(c.get("respawn_h", 0.0)),
+			"seed": float(c.get("seed", 0.0)),
+		})
+
+	sim.fish_schools.clear()
+	for f in data.get("fish_schools", []):
+		sim.fish_schools.append({
+			"id": int(f["id"]),
+			"cx": float(f["cx"]), "cz": float(f["cz"]),
+			"x": float(f["x"]), "z": float(f["z"]),
+			"ang": float(f["ang"]), "rad": float(f["rad"]),
+			"alive": bool(f["alive"]), "respawn_h": float(f.get("respawn_h", 0.0)),
+		})
+
+	if data.has("cabin_rooms"):
+		sim.cabin_rooms = data["cabin_rooms"].duplicate(true)
+	sim.active_event = data.get("active_event", {}).duplicate(true)
+	sim.fx_events.clear()
+	sim.pending_ui_action = ""
+	sim.recalc_env()
+	return true
+
+
+static func save_slot(sim: IslandSimulation, slot_id: int, base_dir: String = DEFAULT_DIR) -> Dictionary:
+	_ensure_dir(base_dir)
+	var payload: Dictionary = serialize_sim(sim)
+	var path: String = _slot_path(slot_id, base_dir)
+	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return {"ok": false, "msg": "无法写入存档"}
+	f.store_string(JSON.stringify(payload, "\t"))
+	f.close()
+	return {"ok": true, "slot": slot_id, "saved_at": payload["saved_at"]}
+
+
+static func load_slot(sim: IslandSimulation, slot_id: int, base_dir: String = DEFAULT_DIR) -> Dictionary:
+	var path: String = _slot_path(slot_id, base_dir)
+	if not FileAccess.file_exists(path):
+		return {"ok": false, "msg": "存档不存在"}
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {"ok": false, "msg": "无法读取存档"}
+	var txt: String = f.get_as_text()
+	f.close()
+	var parsed = JSON.parse_string(txt)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {"ok": false, "msg": "存档格式损坏"}
+	if not deserialize_sim(sim, parsed):
+		return {"ok": false, "msg": "存档数据不完整"}
+	return {"ok": true, "slot": slot_id, "day": sim.day}
+
+
+static func get_slot_summary(slot_id: int, base_dir: String = DEFAULT_DIR) -> Dictionary:
+	var path: String = _slot_path(slot_id, base_dir)
+	if not FileAccess.file_exists(path):
+		return {"exists": false, "slot": slot_id}
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {"exists": false, "slot": slot_id}
+	var txt: String = f.get_as_text()
+	f.close()
+	var parsed = JSON.parse_string(txt)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {"exists": false, "slot": slot_id}
+	var pp: Array = parsed.get("player_pos", [18.0, -18.0])
+	var biome: String = TerrainData.sample_biome(float(pp[0]), float(pp[1])) if pp.size() >= 2 else "Beach"
+	var hh: int = int(floor(float(parsed.get("hour", 7.5)))) % 24
+	var mm: int = int(floor(fmod(float(parsed.get("hour", 7.5)), 1.0) * 60.0))
+	return {
+		"exists": true,
+		"slot": slot_id,
+		"day": int(parsed.get("day", 1)),
+		"clock": "%02d:%02d" % [hh, mm],
+		"biome": biome,
+		"built": parsed.get("buildings", []).size(),
+		"saved_at": String(parsed.get("saved_at", "")),
+		"end_state": String(parsed.get("end_state", "Playing")),
+		"cozy_mode": bool(parsed.get("cozy_mode", false)),
+		"story_chapter": int(parsed.get("story_chapter", 0)),
+	}
+
+
+static func delete_slot(slot_id: int, base_dir: String = DEFAULT_DIR) -> bool:
+	var path: String = _slot_path(slot_id, base_dir)
+	if FileAccess.file_exists(path):
+		return DirAccess.remove_absolute(path) == OK
+	return false
+
+
+static func load_meta(base_dir: String = DEFAULT_DIR) -> Dictionary:
+	var path: String = _meta_path(base_dir)
+	var default_audio: Dictionary = {"bgm": 0.72, "ambient": 0.65, "sfx": 0.80, "muted": false}
+	if not FileAccess.file_exists(path):
+		return {"unlocked_endings": [], "best_days": 0, "total_victories": 0, "audio": default_audio}
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {"unlocked_endings": [], "best_days": 0, "total_victories": 0, "audio": default_audio}
+	var txt: String = f.get_as_text()
+	f.close()
+	var parsed = JSON.parse_string(txt)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {"unlocked_endings": [], "best_days": 0, "total_victories": 0, "audio": default_audio}
+	var audio_v = parsed.get("audio", default_audio)
+	return {
+		"unlocked_endings": parsed.get("unlocked_endings", []),
+		"best_days": int(parsed.get("best_days", 0)),
+		"total_victories": int(parsed.get("total_victories", 0)),
+		"audio": audio_v.duplicate(true) if typeof(audio_v) == TYPE_DICTIONARY else default_audio,
+	}
+
+
+static func record_ending(ending_id: String, day_count: int, base_dir: String = DEFAULT_DIR) -> Dictionary:
+	_ensure_dir(base_dir)
+	var meta: Dictionary = load_meta(base_dir)
+	var unlocked: Array = meta.get("unlocked_endings", [])
+	if not (ending_id in unlocked):
+		unlocked.append(ending_id)
+	meta["unlocked_endings"] = unlocked
+	meta["best_days"] = maxi(int(meta.get("best_days", 0)), day_count)
+	meta["total_victories"] = int(meta.get("total_victories", 0)) + 1
+	var f: FileAccess = FileAccess.open(_meta_path(base_dir), FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(meta, "\t"))
+		f.close()
+	return meta
+
+
+static func load_audio_prefs(base_dir: String = DEFAULT_DIR) -> Dictionary:
+	var meta: Dictionary = load_meta(base_dir)
+	var a: Dictionary = meta.get("audio", {})
+	return {
+		"bgm": clampf(float(a.get("bgm", 0.72)), 0.0, 1.0),
+		"ambient": clampf(float(a.get("ambient", 0.65)), 0.0, 1.0),
+		"sfx": clampf(float(a.get("sfx", 0.80)), 0.0, 1.0),
+		"muted": bool(a.get("muted", false)),
+	}
+
+
+static func save_audio_prefs(prefs: Dictionary, base_dir: String = DEFAULT_DIR) -> Dictionary:
+	_ensure_dir(base_dir)
+	var meta: Dictionary = load_meta(base_dir)
+	meta["audio"] = {
+		"bgm": clampf(float(prefs.get("bgm", 0.72)), 0.0, 1.0),
+		"ambient": clampf(float(prefs.get("ambient", 0.65)), 0.0, 1.0),
+		"sfx": clampf(float(prefs.get("sfx", 0.80)), 0.0, 1.0),
+		"muted": bool(prefs.get("muted", false)),
+	}
+	var f: FileAccess = FileAccess.open(_meta_path(base_dir), FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(meta, "\t"))
+		f.close()
+	return meta["audio"]
