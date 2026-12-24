@@ -165,38 +165,83 @@ func _draw_resource_node() -> void:
 	var kind: String = data.get("kind", "")
 	var nid: int = int(data.get("id", 0))
 	var ch: int = int(data.get("ch", 1))
+	var max_ch: int = maxi(1, int(data.get("max_ch", 3)))
 	var flip: bool = (nid % 2 == 1)
 	var wind: float = sim.wind_strength
 	var sway: float = sin(anim_time * (1.8 + wind * 3.8) + float(nid) * 0.85) * (0.025 + wind * 0.095)
 
 	if ch <= 0:
-		if kind == "PalmTree":
-			_draw_soft_shadow(0.95, 0.52, Vector2.ZERO, 0.24)
-			_draw_sprite("palm_stump", 1.55, 0.86, Vector2.ZERO, flip)
+		var rmax: float = maxf(1.0, float(data.get("regrow_max_h", 1.0)))
+		var rcur: float = maxf(0.0, float(data.get("regrow_h", 0.0)))
+		var prog: float = clampf(1.0 - rcur / rmax, 0.0, 1.0)
+		var sprout_tint: Color = Color(0.92, 1.06, 0.88, 0.96)
+		match kind:
+			"PalmTree":
+				if prog < 0.45:
+					_draw_soft_shadow(0.95, 0.52, Vector2.ZERO, 0.24)
+					_draw_sprite("palm_stump", 1.55, 0.86, Vector2.ZERO, flip)
+				else:
+					_draw_soft_shadow(1.10, 0.58, Vector2(0.18 * S, 0.04 * S), 0.22)
+					_draw_sprite("palm_tree", 2.8, 0.93, Vector2.ZERO, flip, sway * 1.15, sprout_tint)
+			"BambooCluster":
+				if prog < 0.40:
+					_draw_soft_shadow(0.85, 0.45, Vector2.ZERO, 0.20)
+					draw_line(Vector2(-10, 0), Vector2(-12, -16), Color("#7D9458"), 5.5, true)
+					draw_line(Vector2(0, 2), Vector2(2, -19), Color("#6B8449"), 6.0, true)
+					draw_line(Vector2(11, 0), Vector2(13, -13), Color("#869E60"), 5.0, true)
+				else:
+					_draw_soft_shadow(0.88, 0.48, Vector2.ZERO, 0.20)
+					_draw_sprite("bamboo_cluster", 2.0, 0.93, Vector2.ZERO, flip, sway * 1.1, sprout_tint)
+			"BerryBush":
+				_draw_soft_shadow(0.92, 0.52, Vector2.ZERO, 0.20)
+				_draw_sprite("berry_bush", 2.15 * 0.72, 0.88, Vector2.ZERO, flip, sway * 0.2, Color(0.76, 0.80, 0.72, 0.78))
+			"HerbTuft":
+				_draw_soft_shadow(0.58, 0.34, Vector2.ZERO, 0.16)
+				_draw_sprite("herb_tuft", 1.55 * 0.72, 0.88, Vector2.ZERO, flip, sway * 0.35, Color(0.76, 0.80, 0.72, 0.78))
+			"FlintBoulder":
+				_draw_soft_shadow(0.90, 0.50, Vector2.ZERO, 0.22)
+				_draw_sprite("flint_boulder", 2.05 * 0.66, 0.86, Vector2.ZERO, flip, 0.0, Color(0.78, 0.78, 0.76, 0.82))
+			"TideClamRock":
+				_draw_soft_shadow(0.88, 0.48, Vector2.ZERO, 0.18)
+				_draw_sprite("tide_clam_rock", 1.60 * 0.66, 0.82, Vector2.ZERO, flip, 0.0, Color(0.78, 0.78, 0.76, 0.82))
+			"ShipwreckCrate":
+				_draw_soft_shadow(1.0, 0.54, Vector2.ZERO, 0.20)
+				_draw_sprite("shipwreck_crate", 2.25 * 0.65, 0.88, Vector2.ZERO, flip, 0.0, Color(0.72, 0.68, 0.64, 0.72))
 		return
 
+	var ch_ratio: float = float(ch) / float(max_ch)
+	var sc_mult: float = lerpf(0.88, 1.0, ch_ratio)
 	match kind:
 		"PalmTree":
-			_draw_soft_shadow(1.85, 1.0, Vector2(0.45 * S, 0.05 * S), 0.28)
-			_draw_sprite("palm_tree", 6.1, 0.93, Vector2.ZERO, flip, sway)
+			_draw_soft_shadow(1.85 * sc_mult, 1.0 * sc_mult, Vector2(0.45 * S, 0.05 * S), 0.28)
+			_draw_sprite("palm_tree", 6.1 * sc_mult, 0.93, Vector2.ZERO, flip, sway)
 		"BambooCluster":
-			_draw_soft_shadow(1.25, 0.65, Vector2.ZERO, 0.24)
-			_draw_sprite("bamboo_cluster", 4.4, 0.93, Vector2.ZERO, flip, sway * 0.9)
+			_draw_soft_shadow(1.25 * sc_mult, 0.65 * sc_mult, Vector2.ZERO, 0.24)
+			_draw_sprite("bamboo_cluster", 4.4 * sc_mult, 0.93, Vector2.ZERO, flip, sway * 0.9)
 		"BerryBush":
-			_draw_soft_shadow(1.20, 0.68, Vector2.ZERO, 0.26)
-			_draw_sprite("berry_bush", 2.15, 0.88, Vector2.ZERO, flip, sway * 0.25)
+			_draw_soft_shadow(1.20 * sc_mult, 0.68 * sc_mult, Vector2.ZERO, 0.26)
+			_draw_sprite("berry_bush", 2.15 * sc_mult, 0.88, Vector2.ZERO, flip, sway * 0.25)
 		"HerbTuft":
-			_draw_soft_shadow(0.75, 0.42, Vector2.ZERO, 0.20)
-			_draw_sprite("herb_tuft", 1.55, 0.88, Vector2.ZERO, flip, sway * 0.45)
+			_draw_soft_shadow(0.75 * sc_mult, 0.42 * sc_mult, Vector2.ZERO, 0.20)
+			_draw_sprite("herb_tuft", 1.55 * sc_mult, 0.88, Vector2.ZERO, flip, sway * 0.45)
 		"FlintBoulder":
-			_draw_soft_shadow(1.30, 0.72, Vector2.ZERO, 0.30)
-			_draw_sprite("flint_boulder", 2.05, 0.86, Vector2.ZERO, flip)
+			_draw_soft_shadow(1.30 * sc_mult, 0.72 * sc_mult, Vector2.ZERO, 0.30)
+			_draw_sprite("flint_boulder", 2.05 * sc_mult, 0.86, Vector2.ZERO, flip)
 		"TideClamRock":
-			_draw_soft_shadow(1.25, 0.68, Vector2.ZERO, 0.22)
-			_draw_sprite("tide_clam_rock", 1.60, 0.82, Vector2.ZERO, flip)
+			_draw_soft_shadow(1.25 * sc_mult, 0.68 * sc_mult, Vector2.ZERO, 0.22)
+			_draw_sprite("tide_clam_rock", 1.60 * sc_mult, 0.82, Vector2.ZERO, flip)
 		"ShipwreckCrate":
-			_draw_soft_shadow(1.45, 0.80, Vector2.ZERO, 0.30)
-			_draw_sprite("shipwreck_crate", 2.25, 0.88, Vector2.ZERO, flip)
+			_draw_soft_shadow(1.45 * sc_mult, 0.80 * sc_mult, Vector2.ZERO, 0.30)
+			_draw_sprite("shipwreck_crate", 2.25 * sc_mult, 0.88, Vector2.ZERO, flip)
+
+	# Show subtle ivory/teal remaining-charge pips on partially harvested nodes
+	if ch < max_ch and max_ch <= 5:
+		var spacing: float = 9.0
+		var x0: float = -float(max_ch - 1) * spacing * 0.5
+		for i in range(max_ch):
+			var pc: Vector2 = Vector2(x0 + float(i) * spacing, 9.0)
+			draw_circle(pc, 3.6, Color(0.18, 0.14, 0.10, 0.45))
+			draw_circle(pc, 2.5, Color("#6FE8E2") if i < ch else Color(0.92, 0.88, 0.80, 0.30))
 
 
 func _draw_drift() -> void:
@@ -356,7 +401,28 @@ func _draw_echo() -> void:
 
 
 func _draw_forage() -> void:
-	if sim == null or not sim.is_forage_spot_exposed(data):
+	if sim == null:
+		return
+	var min_e: float = float(data.get("min_tide_expose", 0.25))
+	if sim.tide_height > min_e:
+		return
+	if bool(data.get("looted", false)):
+		# Dug-out wet sand hollow waiting for next high tide wash
+		var sc_pts: PackedVector2Array = PackedVector2Array()
+		for i in range(18):
+			var a: float = (float(i) / 18.0) * TAU
+			sc_pts.append(Vector2(cos(a) * 26.0, sin(a) * 14.0))
+		draw_colored_polygon(sc_pts, Color(0.58, 0.48, 0.34, 0.42))
+		var rim_pts: PackedVector2Array = PackedVector2Array()
+		for i in range(19):
+			var a2: float = (float(i) / 18.0) * TAU
+			rim_pts.append(Vector2(cos(a2) * 27.5, sin(a2) * 15.0))
+		draw_polyline(rim_pts, Color(0.86, 0.77, 0.58, 0.45), 2.2, true)
+		var in_pts: PackedVector2Array = PackedVector2Array()
+		for i in range(14):
+			var a3: float = (float(i) / 14.0) * TAU
+			in_pts.append(Vector2(cos(a3) * 14.0, sin(a3) * 7.5 + 1.5))
+		draw_colored_polygon(in_pts, Color(0.32, 0.38, 0.40, 0.28))
 		return
 	var kind: String = String(data.get("kind", "beach_pool"))
 	var seed_v: float = float(data.get("seed", 0.0))
@@ -650,7 +716,8 @@ func _draw_player() -> void:
 
 	var base_key: String = "player_equipped" if equipped else "player_base"
 	var draw_h: float = 3.25 if equipped else 3.05
-	var lunge_off: Vector2 = lunge_dir * sin((lunge_t / 0.22) * PI) * 12.0 if lunge_t > 0.0 else Vector2.ZERO
+	var lunge_phase: float = sin((lunge_t / 0.22) * PI) if lunge_t > 0.0 else 0.0
+	var lunge_off: Vector2 = lunge_dir * lunge_phase * 16.0
 	var tex_name: String = base_key
 	var bob: float = 0.0
 	var walk_tilt: float = 0.0
@@ -671,6 +738,9 @@ func _draw_player() -> void:
 		var br: float = sin(anim_time * 2.4) * 0.018
 		bob = 0.0
 		scale_xy = Vector2(1.0 - br * 0.5, 1.0 + br)
+	if lunge_phase > 0.0:
+		scale_xy *= Vector2(1.0 + lunge_phase * 0.08, 1.0 - lunge_phase * 0.08)
+		walk_tilt += (-0.12 if lunge_dir.x < 0.0 else 0.12) * lunge_phase
 
 	_draw_soft_shadow(0.82 * shadow_s, 0.46 * shadow_s, Vector2.ZERO, 0.30)
 

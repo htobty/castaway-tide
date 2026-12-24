@@ -86,6 +86,7 @@ func _ready() -> void:
 	_streams["wind_chime_soft"] = _make_wind_chime_soft()
 	_streams["seagull"] = _make_seagull()
 	_streams["coin"] = _make_chord([987.77, 1318.51], 0.24, 0.30)
+	_streams["crit"] = _make_chord([587.33, 783.99, 987.77, 1174.66], 0.36, 0.34)
 	_streams["net_cast"] = _make_noise_burst(0.32, 0.26, 0.42)
 
 	# Preload looping stereo acoustic BGM tracks
@@ -295,7 +296,7 @@ func ensure_playing() -> void:
 	_apply_gains()
 
 
-func play_sfx(kind: String) -> void:
+func play_sfx(kind: String, pitch_mult: float = 1.0) -> void:
 	if is_muted or _players.is_empty():
 		return
 	var st: AudioStreamWAV = _streams.get(kind, _streams.get("pickup"))
@@ -305,10 +306,10 @@ func play_sfx(kind: String) -> void:
 	_next_p = (_next_p + 1) % _players.size()
 	p.stream = st
 	if kind in ["step_sand", "step_water", "oar", "chop", "clink", "wind_chime_soft"]:
-		p.pitch_scale = _rng.randf_range(0.94, 1.06)
+		p.pitch_scale = clampf(_rng.randf_range(0.94, 1.06) * pitch_mult, 0.75, 1.45)
 	else:
-		p.pitch_scale = 1.0
-	var base_db: float = -8.0 if kind in ["chime", "echo", "victory", "discover"] else -10.0
+		p.pitch_scale = clampf(pitch_mult, 0.75, 1.45)
+	var base_db: float = -7.0 if kind in ["crit", "chime", "echo", "victory", "discover"] else -10.0
 	if kind in ["step_sand", "step_water", "ui_click", "wind_chime_soft", "seagull"]:
 		base_db = -14.5
 	elif kind in ["oar", "tea_clink"]:

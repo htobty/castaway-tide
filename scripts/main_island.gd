@@ -53,6 +53,10 @@ var _capture_dir: String = ""
 var _capture_running: bool = false
 var _last_bgm_id: String = ""
 var _audio_unlocked: bool = false
+var _cam_shake: float = 0.0
+var _timing_action: Dictionary = {}
+var _welcome_delay: float = -1.0
+var _welcome_shown: bool = false
 
 
 func _ready() -> void:
@@ -266,6 +270,14 @@ func _connect_hud_signals() -> void:
 		if hud._merchant_modal.visible:
 			hud.refresh_merchant()
 	)
+	hud.deliver_order_requested.connect(func(order_id: String) -> void:
+		var r: Dictionary = sim.deliver_harbor_order(order_id)
+		_drain_fx_events()
+		if not r["ok"]:
+			audio_synth.play_sfx("warn")
+		if hud._merchant_modal.visible:
+			hud.refresh_merchant()
+	)
 	hud.buy_offer_requested.connect(func(offer_id: String) -> void:
 		var r: Dictionary = sim.buy_merchant_offer(offer_id)
 		_drain_fx_events()
@@ -371,6 +383,9 @@ func _connect_hud_signals() -> void:
 		timelapse_active = false
 		build_mode = false
 		_click_target_xz = Vector2.INF
+		_timing_action.clear()
+		_welcome_shown = false
+		_welcome_delay = 0.45 if not _capture_running else -1.0
 		sim.init_new_game()
 		_last_end_state = "Playing"
 		_rebuild_entity_caches()
@@ -379,6 +394,8 @@ func _connect_hud_signals() -> void:
 		_audio_unlocked = true
 		audio_synth.ensure_playing()
 		audio_synth.play_sfx("pickup")
+		if not _capture_running and not _welcome_shown and sim.day == 1 and sim.seafood_caught.is_empty():
+			_welcome_delay = 0.45
 	)
 
 
@@ -505,7 +522,21 @@ func _drain_fx_events() -> void:
 		var amt: int = int(ev.get("amt", 0))
 		var sfx: String = ev.get("sfx", "")
 		if not sfx.is_empty():
-			audio_synth.play_sfx(sfx)
+			var streak_v: int = int(ev.get("streak", 0))
+			var pitch_m: float = (1.0 + minf(0.35, float(maxi(0, streak_v - 1)) * 0.07)) if sfx == "crit" else 1.0
+			audio_synth.play_sfx(sfx, pitch_m)
+		if kind == "crit":
+			_cam_shake = maxf(_cam_shake, 5.2)
+		elif kind == "hurt":
+			_cam_shake = maxf(_cam_shake, 6.0)
+		elif sfx == "coin":
+			_cam_shake = maxf(_cam_shake, 2.8)
+		elif kind == "clink":
+			_cam_shake = maxf(_cam_shake, 2.6)
+		elif kind == "chop":
+			_cam_shake = maxf(_cam_shake, 2.2)
+		elif kind == "splash":
+			_cam_shake = maxf(_cam_shake, 2.0)
 		if kind == "echo_dir":
 			fx_layer.spawn_echo_wave(wx, wz, float(ev.get("angle", 0.0)), bool(ev.get("has_target", false)))
 			continue
@@ -558,9 +589,59 @@ func _drain_fx_events() -> void:
 
 
 func _trigger_interact() -> void:
+	if not _timing_action.is_empty():
+		_resolve_timing_action(false)
+		return
+	var pr: Dictionary = sim.get_nearest_prompt()
+	var kind: String = String(pr.get("kind", ""))
+	if not _capture_running and kind in ["forage", "fishing_spot"]:
+		var sid: int = int(pr.get("id", -1))
+		var can_time: bool = true
+		if kind == "fishing_spot":
+			for fg in sim.fishing_spots:
+				if int(fg["id"]) == sid:
+					if int(fg.get("tier", 1)) >= 3 and sim.boat_tier < 2 and not sim.has_equip("FishingNet"):
+						can_time = false
+					break
+		if can_time:
+			var wx: float = float(pr.get("wx", sim.player_pos.x))
+			var wz: float = float(pr.get("wz", sim.player_pos.y))
+			_timing_action = {
+				"kind": kind, "id": sid, "wx": wx, "wz": wz,
+				"t": 0.0, "speed": 1.15 if kind == "forage" else 1.32,
+				"pos": 0.0, "max_t": 2.4,
+			}
+			_click_target_xz = Vector2.INF
+			_auto_interact_on_arrive = false
+			var ld: Vector2 = TerrainData.world_to_25d(wx, 0.0, wz) - TerrainData.world_to_25d(sim.player_pos.x, 0.0, sim.player_pos.y)
+			if ld.length() > 2.0 and not sim.in_raft:
+				_player_prop.trigger_lunge(ld)
+			if audio_synth != null:
+				audio_synth.play_sfx("splash", 1.12)
+			return
 	var r: Dictionary = sim.execute_interact()
 	_drain_fx_events()
 	if not r["ok"] and not r.get("msg", "").is_empty():
+		audio_synth.play_sfx("warn")
+
+
+func _resolve_timing_action(expired: bool) -> void:
+	if _timing_action.is_empty():
+		return
+	var kind: String = String(_timing_action.get("kind", ""))
+	var sid: int = int(_timing_action.get("id", -1))
+	var pos_u: float = float(_timing_action.get("pos", 0.0))
+	_timing_action.clear()
+	var quality: int = 0
+	if not expired:
+		var dist_c: float = absf(pos_u - 0.5)
+		if dist_c <= 0.075:
+			quality = 2
+		elif dist_c <= 0.185:
+			quality = 1
+	var r: Dictionary = sim.forage_spot(sid, quality) if kind == "forage" else sim.fish_offshore_spot(sid, quality)
+	_drain_fx_events()
+	if not bool(r.get("ok", false)) and not String(r.get("msg", "")).is_empty():
 		audio_synth.play_sfx("warn")
 
 
@@ -668,6 +749,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				build_mode = false
 				demolish_mode = false
 				_click_target_xz = Vector2.INF
+				_timing_action.clear()
 	elif event is InputEventMouseButton and event.pressed:
 		if hud.is_any_modal_open():
 			return
@@ -680,6 +762,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			demolish_mode = false
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if hud.is_point_over_hud(hud.get_global_mouse_position()):
+				return
+			if not _timing_action.is_empty():
+				_resolve_timing_action(false)
 				return
 			if hud._audio_popover != null and hud._audio_popover.visible:
 				hud.toggle_audio_popover(0)
@@ -798,6 +883,19 @@ func _process(delta: float) -> void:
 				sim.last_autosave_day = sim.day
 				SaveManager.save_slot(sim, 0, hud.save_dir_override)
 				hud.show_save_indicator("✓ 清晨自动存档")
+			if _welcome_delay >= 0.0:
+				_welcome_delay -= delta
+				if _welcome_delay <= 0.0:
+					_welcome_delay = -1.0
+					_welcome_shown = true
+					fx_layer.spawn_heart_bubble(float(sim.cat_state.get("x", 16.5)), float(sim.cat_state.get("z", -16.0)), "喵~ 退潮啦！去前边沙滩潮池挖第一桶鲜吧")
+					if audio_synth != null:
+						audio_synth.play_sfx("chime")
+			if not _timing_action.is_empty():
+				_timing_action["t"] = float(_timing_action["t"]) + delta
+				_timing_action["pos"] = 0.5 + 0.5 * sin(float(_timing_action["t"]) * float(_timing_action["speed"]) * PI - PI * 0.5)
+				if float(_timing_action["t"]) >= float(_timing_action["max_t"]):
+					_resolve_timing_action(true)
 			var target_pos: Vector2 = TerrainData.world_to_25d(sim.player_pos.x, maxf(0.0, TerrainData.sample_height(sim.player_pos.x, sim.player_pos.y)), sim.player_pos.y)
 			if sim.weather == "Typhoon":
 				target_pos += Vector2(randf_range(-3.6, 3.6), randf_range(-2.6, 2.6))
@@ -805,7 +903,14 @@ func _process(delta: float) -> void:
 			cam.zoom = cam.zoom.lerp(Vector2(cam_zoom, cam_zoom), clampf(delta * 10.0, 0.0, 1.0))
 		else:
 			_click_target_xz = Vector2.INF
+			_timing_action.clear()
 			sim.is_moving = false
+		if _cam_shake > 0.05:
+			cam.offset = Vector2(randf_range(-_cam_shake, _cam_shake), randf_range(-_cam_shake * 0.75, _cam_shake * 0.75))
+			_cam_shake = maxf(0.0, _cam_shake - delta * 18.0)
+		else:
+			cam.offset = Vector2.ZERO
+			_cam_shake = 0.0
 		if sim.end_state != _last_end_state:
 			_last_end_state = sim.end_state
 			if sim.end_state in ["EscapedVictory", "RaftVoyageVictory", "RadioRescueVictory", "HarborLordVictory"]:
@@ -830,7 +935,10 @@ func _process(delta: float) -> void:
 		_ghost_prop.visible = false
 
 	var prompt: Dictionary = sim.get_nearest_prompt()
-	fx_layer.current_prompt = prompt if (not hud.is_title_visible() and not hud.photo_mode and not demolish_mode) else {}
+	var hud_clean: bool = (not hud.is_title_visible() and not hud.photo_mode)
+	fx_layer.current_prompt = prompt if (hud_clean and not demolish_mode and _timing_action.is_empty()) else {}
+	fx_layer.timing_state = _timing_action if hud_clean else {}
+	fx_layer.objective_target = sim.get_objective_target() if (hud_clean and not hud.is_any_modal_open()) else {}
 	fx_layer.build_mode = build_mode
 	fx_layer.demolish_mode = demolish_mode
 	if demolish_mode and not hud.is_any_modal_open() and not hud.is_title_visible():
@@ -878,6 +986,8 @@ func _process_player_movement(delta: float) -> void:
 	if ix != 0.0 or iz != 0.0:
 		_click_target_xz = Vector2.INF
 		_auto_interact_on_arrive = false
+		if not _timing_action.is_empty():
+			_timing_action.clear()
 		dir = Vector2(ix, iz).normalized()
 	elif _click_target_xz != Vector2.INF:
 		var diff: Vector2 = _click_target_xz - sim.player_pos

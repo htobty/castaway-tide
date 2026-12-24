@@ -46,7 +46,7 @@ class VitalsBadgesWidget:
 	var _draw_accum: float = -1.0
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(360, 138)
+		custom_minimum_size = Vector2(390, 168)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_tag_style = UITheme.tag_panel(11.0, 14.0, 5.0)
 
@@ -152,6 +152,15 @@ class VitalsBadgesWidget:
 		draw_string(f_num, Vector2(bx + 21.0, by + 16.0), g_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#7A5314"))
 		bx += gr.size.x + 7.0
 
+		if sim.forage_streak >= 2:
+			var st_txt: String = "连击 ×%d" % sim.forage_streak
+			var stw: float = f_serif.get_string_size(st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var str_r: Rect2 = Rect2(Vector2(bx, by), Vector2(stw + 16.0, 24.0))
+			HudWidgets._draw_soft_pill_shadow(self, str_r, 12.0, 2.0, 0.11)
+			HudWidgets._draw_pill(self, str_r, 12.0, Color("#F9E7B6"), Color("#D6994B"), 1.1)
+			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7A5314"))
+			bx += str_r.size.x + 6.0
+
 		if sim.harbor_tribute_gold > 0:
 			var t_txt: String = "+%d待领" % sim.harbor_tribute_gold
 			var tw_t: float = f_serif.get_string_size(t_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
@@ -200,22 +209,39 @@ class VitalsBadgesWidget:
 		if sim.has_equip("RadioModule"):
 			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("item_radio_module"), Color("#C25B4E"))
 
-		# Row 3: Minimalist botanical quest whisper card with 3.5px coastal-teal left accent
+		# Row 3: Minimalist botanical quest + active Harbor Order card
 		var ms: Dictionary = sim.get_next_milestone()
+		var ord: Dictionary = sim.get_best_active_order()
+		var my: float = 89.0
 		if not ms.is_empty():
-			var my: float = 89.0
 			var mtxt: String = ms.get("text", "")
 			var tw_m: float = f_serif.get_string_size(mtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			var mw: float = 34.0 + tw_m + 18.0
-			var mr: Rect2 = Rect2(Vector2(2.0, my), Vector2(mw, 30.0))
+			var mr: Rect2 = Rect2(Vector2(2.0, my), Vector2(mw, 28.0))
 			if _tag_style != null:
 				draw_style_box(_tag_style, mr)
 			else:
 				HudWidgets._draw_pill(self, mr, 10.0, Color(0.98, 0.96, 0.92, 0.92), Color("#3E8285"), 1.2)
 			var mtex: Texture2D = SpriteLibrary.get_tex(ms.get("icon", "campfire"))
 			if mtex != null:
-				draw_texture_rect(mtex, Rect2(mr.position + Vector2(10, 6), Vector2(18, 18)), false)
-			draw_string(f_serif, mr.position + Vector2(33, 20), mtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UITheme.INK_DARK)
+				draw_texture_rect(mtex, Rect2(mr.position + Vector2(10, 5), Vector2(18, 18)), false)
+			draw_string(f_serif, mr.position + Vector2(33, 19), mtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UITheme.INK_DARK)
+			my += 33.0
+		if not ord.is_empty():
+			var ready: bool = sim.can_deliver_order(ord)
+			var prog: int = mini(sim.get_order_progress(ord), int(ord.get("qty", 1)))
+			var need: int = int(ord.get("qty", 1))
+			var bname_s: String = String(ItemDatabase.get_item(String(ord.get("bonus_item", ""))).get("name", ""))
+			var btxt: String = ("+%s×%d" % [bname_s.left(2), int(ord.get("bonus_qty", 0))]) if not bname_s.is_empty() else ""
+			var otxt: String = ("✓ 悬赏可交付！东南商船领 %d金" % int(ord.get("reward_gold", 0))) if ready else ("悬赏 · %s (%d/%d) · 赏%d金%s" % [String(ord.get("title", "")), prog, need, int(ord.get("reward_gold", 0)), btxt])
+			var ow: float = f_serif.get_string_size(otxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 22.0
+			var orect: Rect2 = Rect2(Vector2(2.0, my), Vector2(ow, 24.0))
+			HudWidgets._draw_soft_pill_shadow(self, orect, 11.0, 2.0, 0.12)
+			var obg: Color = Color(0.880, 0.960, 0.918, 0.96) if ready else Color(0.985, 0.965, 0.922, 0.92)
+			var orim: Color = Color("#3D966F") if ready else Color("#D4C09B")
+			var oink: Color = Color("#1F6246") if ready else Color("#5A462B")
+			HudWidgets._draw_pill(self, orect, 11.0, obg, orim, 1.2 if ready else 1.0)
+			draw_string(f_serif, orect.position + Vector2(11, 16), otxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, oink)
 
 	func _draw_buff_chip(x: float, y: float, vec_kind: String, tex: Texture2D, accent: Color) -> float:
 		var sz: float = 24.0

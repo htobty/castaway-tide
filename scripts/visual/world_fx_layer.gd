@@ -8,6 +8,8 @@ var current_prompt: Dictionary = {}
 var build_mode: bool = false
 var demolish_mode: bool = false
 var demolish_target_pos: Vector2 = Vector2.INF
+var timing_state: Dictionary = {}
+var objective_target: Dictionary = {}
 var anim_time: float = 0.0
 
 var _popups: Array = [] # {pos: Vector2, tex: Texture2D, text: String, col: Color, age: float, dur: float}
@@ -81,6 +83,11 @@ func spawn_burst(kind: String, wx: float, wz: float) -> void:
 			cols = [Color("#9cf5ff"), Color("#ffffff"), Color("#4dd2e8")]
 			count = 16
 			_ripples.append({"pos": TerrainData.world_to_25d(wx, wy, wz), "col": Color(0.84, 0.98, 1.0, 0.78), "max_r": 46.0, "age": 0.0, "dur": 0.65})
+		"crit":
+			cols = [Color("#FFE675"), Color("#FFFFFF"), Color("#6FE8E2"), Color("#FFB84D")]
+			count = 24
+			grav = -30.0
+			_ripples.append({"pos": TerrainData.world_to_25d(wx, wy, wz), "col": Color(1.0, 0.88, 0.42, 0.88), "max_r": 74.0, "age": 0.0, "dur": 0.85})
 		"roast":
 			cols = [Color("#ff9d3b"), Color("#ffe066"), Color("#e8dfd2")]
 			count = 14
@@ -393,6 +400,65 @@ func _draw() -> void:
 			draw_string(f_key, ec + Vector2(-3.8, 4.2), "E", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#FAF6EC"))
 		if font != null:
 			draw_string(font, br.position + Vector2(31.0, 20.0), short_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#2D261F"))
+
+	# 6. Subtle World-Space Objective Compass Pointer orbiting the player's feet
+	if sim.end_state == "Playing" and timing_state.is_empty() and not build_mode and not demolish_mode and not objective_target.is_empty():
+		var tpos: Vector2 = objective_target.get("pos", Vector2.INF)
+		if tpos != Vector2.INF and sim.player_pos.distance_to(tpos) > 8.5:
+			var py_now: float = sim.tide_height if sim.in_raft else maxf(TerrainData.sample_height(sim.player_pos.x, sim.player_pos.y), sim.tide_height - 0.45)
+			var ty_now: float = maxf(TerrainData.sample_height(tpos.x, tpos.y), sim.tide_height)
+			var p_scr: Vector2 = TerrainData.world_to_25d(sim.player_pos.x, py_now, sim.player_pos.y)
+			var t_scr: Vector2 = TerrainData.world_to_25d(tpos.x, ty_now, tpos.y)
+			var dv: Vector2 = t_scr - p_scr
+			if dv.length() > 16.0:
+				var dn: Vector2 = dv.normalized()
+				var perp: Vector2 = Vector2(-dn.y, dn.x)
+				var urg: bool = bool(objective_target.get("urgent", false))
+				var pulse_c: float = 0.65 + 0.35 * sin(anim_time * (5.2 if urg else 2.8))
+				var orbit_r: float = (84.0 if sim.in_raft else 64.0) + (sin(anim_time * 5.2) * 5.0 if urg else 0.0)
+				var tip: Vector2 = p_scr + dn * (orbit_r + 14.0)
+				var base_l: Vector2 = p_scr + dn * orbit_r + perp * 7.5
+				var base_r: Vector2 = p_scr + dn * orbit_r - perp * 7.5
+				var pcol: Color = Color(0.24, 0.78, 0.62, 0.88 * pulse_c) if urg else Color(0.96, 0.82, 0.38, 0.78 * pulse_c)
+				draw_colored_polygon(PackedVector2Array([tip, base_l, base_r]), pcol)
+				draw_polyline(PackedVector2Array([tip, base_l, base_r, tip]), Color(0.22, 0.16, 0.10, 0.45 * pulse_c), 1.4, true)
+
+	# 7. Diegetic Rhythm Timing Catch Bar above the player
+	if sim.end_state == "Playing" and not timing_state.is_empty():
+		var py_t: float = sim.tide_height if sim.in_raft else maxf(TerrainData.sample_height(sim.player_pos.x, sim.player_pos.y), sim.tide_height - 0.45)
+		var bar_c: Vector2 = TerrainData.world_to_25d(sim.player_pos.x, py_t, sim.player_pos.y) + Vector2(0.0, -118.0)
+		var bar_w: float = 164.0
+		var bar_h: float = 24.0
+		var bar_r: Rect2 = Rect2(bar_c - Vector2(bar_w * 0.5, bar_h * 0.5), Vector2(bar_w, bar_h))
+		_draw_rounded_pill(Rect2(bar_r.position + Vector2(0, 3.0), bar_r.size), 12.0, Color(0.12, 0.10, 0.07, 0.24), Color(0, 0, 0, 0), 0.0)
+		_draw_rounded_pill(bar_r, 12.0, Color(0.985, 0.968, 0.930, 0.96), Color("#CBBBA0"), 1.5)
+		var track_x: float = bar_r.position.x + 12.0
+		var track_w: float = bar_w - 24.0
+		var track_y: float = bar_c.y - 5.0
+		var track_h: float = 10.0
+		_draw_rounded_pill(Rect2(track_x, track_y, track_w, track_h), 5.0, Color(0.84, 0.79, 0.69, 0.92), Color(0, 0, 0, 0), 0.0)
+		# Coastal-teal Good zone [0.315..0.685]
+		draw_rect(Rect2(track_x + track_w * 0.315, track_y, track_w * 0.37, track_h), Color("#4FA3A0"))
+		# Golden Perfect sweet spot [0.425..0.575]
+		draw_rect(Rect2(track_x + track_w * 0.425, track_y - 1.0, track_w * 0.15, track_h + 2.0), Color("#F2BD49"))
+		# Sweeping pearl cursor
+		var pos_u: float = clampf(float(timing_state.get("pos", 0.5)), 0.0, 1.0)
+		var cur_x: float = track_x + track_w * pos_u
+		draw_circle(Vector2(cur_x, bar_c.y), 10.5, Color(1.0, 0.92, 0.55, 0.36))
+		draw_circle(Vector2(cur_x, bar_c.y), 7.2, Color("#FFFBF0"))
+		draw_arc(Vector2(cur_x, bar_c.y), 7.2, 0.0, TAU, 16, Color("#2D261F"), 2.0, true)
+		var cap: String = "精准撒网！按 [E] / 点击" if String(timing_state.get("kind", "")) == "fishing_spot" else "精准一铲！按 [E] / 点击"
+		if font != null:
+			var cw: float = font.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+			var cap_r: Rect2 = Rect2(bar_c + Vector2(-cw * 0.5 - 10.0, -34.0), Vector2(cw + 20.0, 20.0))
+			_draw_rounded_pill(cap_r, 10.0, Color(0.985, 0.968, 0.930, 0.94), Color("#D4C5AA"), 1.0)
+			draw_string(font, Vector2(cap_r.position.x + 10.0, cap_r.position.y + 14.0), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#2D261F"))
+		if sim.forage_streak >= 1 and font != null:
+			var st_txt: String = "连击 ×%d" % sim.forage_streak
+			var sw: float = font.get_string_size(st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var sr: Rect2 = Rect2(bar_c + Vector2(bar_w * 0.5 + 8.0, -10.0), Vector2(sw + 14.0, 20.0))
+			_draw_rounded_pill(sr, 10.0, Color("#F9E7B6"), Color("#D6994B"), 1.1)
+			draw_string(font, Vector2(sr.position.x + 7.0, sr.position.y + 14.0), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7A5314"))
 
 
 func _draw_ellipse_ring(center: Vector2, rx: float, ry: float, col: Color, width: float) -> void:

@@ -55,6 +55,10 @@ var seafood_caught: Dictionary = {}
 var market_hot_items: Array = []
 var active_buffs: Dictionary = {}
 var merchant_last_day: int = 1
+var forage_streak: int = 0
+var daily_orders: Array = []
+var orders_completed: int = 0
+var daily_orders_bonus_claimed: bool = false
 
 # M2 Harbor Fleet, Crew Recruitment & Archipelago Outpost Conquest
 var crew_members: Dictionary = {}
@@ -111,15 +115,18 @@ func _init(seed_val: int = 20261222) -> void:
 	init_new_game()
 
 
-func emit_fx(kind: String, wx: float, wz: float, item_id: String = "", amt: int = 0, sfx: String = "") -> void:
-	fx_events.append({
+func emit_fx(kind: String, wx: float, wz: float, item_id: String = "", amt: int = 0, sfx: String = "", streak: int = 0) -> void:
+	var ev: Dictionary = {
 		"kind": kind,
 		"wx": wx,
 		"wz": wz,
 		"item": item_id,
 		"amt": amt,
 		"sfx": sfx,
-	})
+	}
+	if streak > 0:
+		ev["streak"] = streak
+	fx_events.append(ev)
 
 
 func _init_cabin_rooms() -> void:
@@ -190,6 +197,10 @@ func init_new_game() -> void:
 	market_hot_items = []
 	active_buffs = {}
 	merchant_last_day = 1
+	forage_streak = 0
+	daily_orders = []
+	orders_completed = 0
+	daily_orders_bonus_claimed = false
 	crew_members = {}
 	outposts = {}
 	harbor_tribute_gold = 0
@@ -341,10 +352,10 @@ func _populate_world() -> void:
 		})
 		_next_id += 1
 
-	# 14 verified intertidal foraging blind-box pools across all 5 islands & sandbar
+	# 16 verified intertidal foraging blind-box pools across all 5 islands & sandbar
 	var f_defs: Array = [
-		[24.9, -27.7, "beach_pool", 0.30, "home_bay"],
-		[32.9, -14.6, "beach_pool", 0.25, "home_bay"],
+		[20.5, -26.5, "beach_pool", 0.35, "home_bay"],
+		[25.5, -24.5, "beach_pool", 0.30, "home_bay"],
 		[36.4, -5.1, "beach_pool", 0.14, "home_bay"],
 		[35.2, 11.4, "beach_pool", 0.28, "home_bay"],
 		[21.9, 31.3, "beach_pool", 0.30, "home_bay"],
@@ -369,6 +380,7 @@ func _populate_world() -> void:
 			"min_tide_expose": float(fd[3]),
 			"sector": String(fd[4]),
 			"looted": false,
+			"refill_after_h": 0.0,
 			"seed": float(_next_id) * 0.91,
 			"y": TerrainData.sample_height(float(fd[0]), float(fd[1])),
 		})
@@ -417,6 +429,7 @@ func _add_nodes(kind: String, coords: Array, max_ch: int) -> void:
 			"ch": max_ch,
 			"max_ch": max_ch,
 			"regrow_h": 0.0,
+			"regrow_max_h": 0.0,
 		})
 		_next_id += 1
 
@@ -522,8 +535,9 @@ func recalc_env() -> void:
 			rain_intensity = 1.0
 
 	for fs in forage_spots:
-		if bool(fs.get("looted", false)) and tide_height > float(fs.get("min_tide_expose", 0.25)) + 0.16:
+		if bool(fs.get("looted", false)) and tide_height > float(fs.get("min_tide_expose", 0.25)) + 0.16 and total_hours >= float(fs.get("refill_after_h", 0.0)):
 			fs["looted"] = false
+			fs["refill_after_h"] = 0.0
 
 
 func is_sandbar_exposed() -> bool:
@@ -712,7 +726,7 @@ func is_forage_spot_exposed(spot: Dictionary) -> bool:
 	return tide_height <= float(spot.get("min_tide_expose", 0.25))
 
 
-func forage_spot(spot_id: int) -> Dictionary:
+func forage_spot(spot_id: int, quality: int = 0) -> Dictionary:
 	for s in forage_spots:
 		if int(s["id"]) != spot_id:
 			continue
@@ -720,15 +734,28 @@ func forage_spot(spot_id: int) -> Dictionary:
 			set_toast("潮位尚高或已搜寻过，等下一轮退潮再来", true)
 			return {"ok": false, "msg": "潮位尚高或已搜寻过"}
 		s["looted"] = true
+		s["refill_after_h"] = total_hours + 8.0
 		var kind: String = String(s.get("kind", "beach_pool"))
 		var sx: float = float(s["x"])
 		var sz: float = float(s["z"])
 		var has_rake: bool = has_equip("TideRake")
 		var luck_buff: bool = has_buff("forage_luck")
 		var rare_boost: float = (0.16 if has_rake else 0.0) + (0.20 if luck_buff else 0.0)
+		var amt: int = 1 + (1 if has_rake else 0) + (1 if (luck_buff and _rng.randf() < 0.5) else 0)
+		var streak_gold: int = 0
+		if quality >= 2:
+			rare_boost += 0.28
+			amt += 1
+			forage_streak += 1
+			if forage_streak >= 2:
+				streak_gold = mini(25, forage_streak * 5)
+				gold += streak_gold
+		elif quality == 1:
+			rare_boost += 0.12
+		else:
+			forage_streak = 0
 		var roll: float = _rng.randf()
 		var caught_id: String = "Clam"
-		var amt: int = 1 + (1 if has_rake else 0) + (1 if (luck_buff and _rng.randf() < 0.5) else 0)
 		match kind:
 			"deep_bar":
 				if roll < 0.28 + rare_boost * 0.5:
@@ -770,16 +797,26 @@ func forage_spot(spot_id: int) -> Dictionary:
 		add_item(caught_id, amt)
 		_record_seafood(caught_id, amt)
 		stats["harvested"] = int(stats["harvested"]) + amt
-		vitals["san"] = clampf(float(vitals["san"]) + 4.0, 0.0, 100.0)
+		vitals["san"] = clampf(float(vitals["san"]) + (6.0 if quality >= 2 else 4.0), 0.0, 100.0)
 		var cname: String = ItemDatabase.get_item(caught_id).get("name", caught_id)
-		emit_fx("splash", sx, sz, caught_id, amt, "pickup")
 		var msg: String = "赶海大丰收：%s ×%d！" % [cname, amt]
+		if quality >= 2:
+			emit_fx("crit", sx, sz, caught_id, amt, "crit", forage_streak)
+			if streak_gold > 0:
+				msg = "★ 完美连击 ×%d！%s ×%d (+%d金)" % [forage_streak, cname, amt, streak_gold]
+			else:
+				msg = "★ 完美一铲！%s ×%d！" % [cname, amt]
+		elif quality == 1:
+			emit_fx("splash", sx, sz, caught_id, amt, "pickup")
+			msg = "精准赶海：%s ×%d！" % [cname, amt]
+		else:
+			emit_fx("splash", sx, sz, caught_id, amt, "pickup")
 		log_event(msg, false, true)
-		return {"ok": true, "item": caught_id, "amt": amt, "msg": msg}
+		return {"ok": true, "item": caught_id, "amt": amt, "quality": quality, "streak": forage_streak, "bonus_gold": streak_gold, "msg": msg}
 	return {"ok": false, "msg": "未找到赶海潮池"}
 
 
-func fish_offshore_spot(spot_id: int) -> Dictionary:
+func fish_offshore_spot(spot_id: int, quality: int = 0) -> Dictionary:
 	if not in_raft:
 		set_toast("需要乘船出海才能在深水渔场撒网！", true)
 		return {"ok": false, "msg": "需要乘船出海"}
@@ -794,9 +831,21 @@ func fish_offshore_spot(spot_id: int) -> Dictionary:
 			set_toast("深海渔场需要「手抛渔网」或升级至 Lv.2 双帆渔船！", true)
 			return {"ok": false, "msg": "需手抛渔网或双帆渔船"}
 		fg["alive"] = false
-		fg["respawn_h"] = 12.0
+		fg["respawn_h"] = 16.0
 		var amt: int = 1 + (1 if has_equip("FishingNet") else 0) + (1 if has_buff("sail_bounty") else 0)
 		var tier_rare: float = 0.30 if boat_tier >= 3 else (0.15 if boat_tier == 2 else 0.0)
+		var streak_gold: int = 0
+		if quality >= 2:
+			tier_rare += 0.25
+			amt += 1
+			forage_streak += 1
+			if forage_streak >= 2:
+				streak_gold = mini(25, forage_streak * 5)
+				gold += streak_gold
+		elif quality == 1:
+			tier_rare += 0.12
+		else:
+			forage_streak = 0
 		var night_bonus: bool = is_night() or star_tide_unlocked
 		var roll: float = _rng.randf()
 		var caught_id: String = "SeaBream"
@@ -824,12 +873,22 @@ func fish_offshore_spot(spot_id: int) -> Dictionary:
 		add_item(caught_id, amt)
 		_record_seafood(caught_id, amt)
 		stats["harvested"] = int(stats["harvested"]) + amt
-		vitals["san"] = clampf(float(vitals["san"]) + 5.0, 0.0, 100.0)
+		vitals["san"] = clampf(float(vitals["san"]) + (7.0 if quality >= 2 else 5.0), 0.0, 100.0)
 		var fname: String = ItemDatabase.get_item(caught_id).get("name", caught_id)
-		emit_fx("splash", float(fg["x"]), float(fg["z"]), caught_id, amt, "net_cast")
 		var msg: String = "满网起获：%s ×%d！" % [fname, amt]
+		if quality >= 2:
+			emit_fx("crit", float(fg["x"]), float(fg["z"]), caught_id, amt, "crit", forage_streak)
+			if streak_gold > 0:
+				msg = "★ 完美连击 ×%d！起获 %s ×%d (+%d金)" % [forage_streak, fname, amt, streak_gold]
+			else:
+				msg = "★ 完美收网！%s ×%d！" % [fname, amt]
+		elif quality == 1:
+			emit_fx("splash", float(fg["x"]), float(fg["z"]), caught_id, amt, "net_cast")
+			msg = "精准撒网：%s ×%d！" % [fname, amt]
+		else:
+			emit_fx("splash", float(fg["x"]), float(fg["z"]), caught_id, amt, "net_cast")
 		log_event(msg, false, true)
-		return {"ok": true, "item": caught_id, "amt": amt, "msg": msg}
+		return {"ok": true, "item": caught_id, "amt": amt, "quality": quality, "streak": forage_streak, "bonus_gold": streak_gold, "msg": msg}
 	return {"ok": false, "msg": "未找到渔场"}
 
 
@@ -847,6 +906,200 @@ func refresh_daily_market() -> void:
 				picked.append(cid)
 				break
 	market_hot_items = picked
+	refresh_daily_orders()
+
+
+func refresh_daily_orders() -> void:
+	daily_orders.clear()
+	daily_orders_bonus_claimed = false
+
+	# Slot 1: Quick tidal foraging bounty (Day 1 accepts any raw seafood so first 60s feels immediately rewarding!)
+	if day <= 1:
+		daily_orders.append({
+			"id": "ord_d1_forage", "title": "赶海鲜贝桶", "patron": "阿海大厨",
+			"tag": "any_seafood", "item": "Clam", "item_label": "任意赶海海鲜",
+			"qty": 2, "reward_gold": 42, "bonus_item": "Plank", "bonus_qty": 2, "done": false,
+		})
+	else:
+		var s1_pool: Array = [
+			["RazorClam", 2, "竹蛏鲜汤料", "码头阿婶", 44, "Plank", 2],
+			["BlueCrab", 2, "青蟹宴订单", "海港酒馆", 56, "Rope", 2],
+			["Clam", 3, "鲜贝煲底料", "阿海大厨", 40, "Stick", 4],
+		]
+		var s1: Array = s1_pool[day % s1_pool.size()]
+		daily_orders.append({
+			"id": "ord_d%d_1" % day, "title": String(s1[2]), "patron": String(s1[3]),
+			"tag": "", "item": String(s1[0]), "item_label": String(ItemDatabase.get_item(String(s1[0])).get("name", s1[0])),
+			"qty": int(s1[1]), "reward_gold": int(s1[4]), "bonus_item": String(s1[5]), "bonus_qty": int(s1[6]), "done": false,
+		})
+
+	# Slot 2: Gathering / Cooking progression order
+	var has_kitchen: bool = count_building_type("SeafoodKitchen") > 0
+	if day <= 1:
+		daily_orders.append({
+			"id": "ord_d1_coco", "title": "营地鲜果补给", "patron": "水手老周",
+			"tag": "", "item": "Coconut", "item_label": "青椰子",
+			"qty": 2, "reward_gold": 36, "bonus_item": "Rope", "bonus_qty": 2, "done": false,
+		})
+	elif has_kitchen or day >= 3:
+		var s2_pool: Array = [
+			["GrilledCrab", 1, "海风烧烤夜", "林湾旅人", 85, "Plank", 2],
+			["CookedFish", 2, "码头热烤鱼", "守塔老伯", 68, "Flint", 2],
+			["BerryTea", 1, "午后花茶约", "商船水手", 52, "Rope", 2],
+			["UniBowl", 1, "金胆盖饭单", "远航大副", 130, "Tarp", 1],
+		]
+		var s2: Array = s2_pool[(day + 1) % s2_pool.size()]
+		daily_orders.append({
+			"id": "ord_d%d_2" % day, "title": String(s2[2]), "patron": String(s2[3]),
+			"tag": "", "item": String(s2[0]), "item_label": String(ItemDatabase.get_item(String(s2[0])).get("name", s2[0])),
+			"qty": int(s2[1]), "reward_gold": int(s2[4]), "bonus_item": String(s2[5]), "bonus_qty": int(s2[6]), "done": false,
+		})
+	else:
+		daily_orders.append({
+			"id": "ord_d%d_2" % day, "title": "椰林建材急单", "patron": "木匠老陈",
+			"tag": "", "item": "PalmFrond", "item_label": "棕榈叶",
+			"qty": 4, "reward_gold": 42, "bonus_item": "Flint", "bonus_qty": 2, "done": false,
+		})
+
+	# Slot 3: High-value offshore / outer-island bounty
+	var s3_item: String = "BlueCrab"
+	var s3_qty: int = 2
+	var s3_title: String = "肥蟹尝鲜礼"
+	var s3_gold: int = 68
+	var s3_bonus: String = "Tarp"
+	var s3_bqty: int = 1
+	if is_sector_unlocked("west_mist") or is_sector_unlocked("north_lighthouse"):
+		if day % 2 == 0:
+			s3_item = "GoldenTuna"
+			s3_qty = 1
+			s3_title = "深海金枪特供"
+			s3_gold = 165
+			s3_bonus = "ScrapMetal"
+			s3_bqty = 3
+		else:
+			s3_item = "LuminousSquid"
+			s3_qty = 2
+			s3_title = "星潮夜光鱿单"
+			s3_gold = 145
+			s3_bonus = "Plank"
+			s3_bqty = 4
+	elif is_sector_unlocked("east_reef") or is_sector_unlocked("south_coral"):
+		if day % 2 == 0:
+			s3_item = "PearlOyster"
+			s3_qty = 1
+			s3_title = "珠光生蚝急单"
+			s3_gold = 105
+			s3_bonus = "ScrapMetal"
+			s3_bqty = 2
+		else:
+			s3_item = "SeaUrchin"
+			s3_qty = 2
+			s3_title = "紫金海胆宴"
+			s3_gold = 110
+			s3_bonus = "Plank"
+			s3_bqty = 3
+	elif count_building_type("Raft") > 0:
+		s3_item = "SeaBream"
+		s3_qty = 2
+		s3_title = "近海银鲷货单"
+		s3_gold = 78
+		s3_bonus = "Plank"
+		s3_bqty = 3
+	daily_orders.append({
+		"id": "ord_d%d_3" % day, "title": s3_title, "patron": "海鸥号船东",
+		"tag": "", "item": s3_item, "item_label": String(ItemDatabase.get_item(s3_item).get("name", s3_item)),
+		"qty": s3_qty, "reward_gold": s3_gold, "bonus_item": s3_bonus, "bonus_qty": s3_bqty, "done": false,
+	})
+
+
+func get_order_progress(ord: Dictionary) -> int:
+	if bool(ord.get("done", false)):
+		return int(ord.get("qty", 1))
+	if String(ord.get("tag", "")) == "any_seafood":
+		var total: int = 0
+		for sid in ItemDatabase.SEAFOOD_CODEX_IDS:
+			total += count_item(String(sid))
+		return total
+	return count_item(String(ord.get("item", "")))
+
+
+func can_deliver_order(ord: Dictionary) -> bool:
+	if ord.is_empty() or bool(ord.get("done", false)):
+		return false
+	return get_order_progress(ord) >= int(ord.get("qty", 1))
+
+
+func has_deliverable_order() -> bool:
+	for ord in daily_orders:
+		if can_deliver_order(ord):
+			return true
+	return false
+
+
+func get_best_active_order() -> Dictionary:
+	for ord in daily_orders:
+		if can_deliver_order(ord):
+			return ord
+	var best: Dictionary = {}
+	var best_r: float = -1.0
+	for ord in daily_orders:
+		if bool(ord.get("done", false)):
+			continue
+		var r: float = float(get_order_progress(ord)) / float(maxi(1, int(ord.get("qty", 1))))
+		if r > best_r:
+			best_r = r
+			best = ord
+	return best
+
+
+func deliver_harbor_order(order_id: String) -> Dictionary:
+	for ord in daily_orders:
+		if String(ord.get("id", "")) != order_id:
+			continue
+		if bool(ord.get("done", false)):
+			return {"ok": false, "msg": "该委托已完成"}
+		var need: int = int(ord.get("qty", 1))
+		if get_order_progress(ord) < need:
+			set_toast("委托物品尚不足，再收集一些吧", true)
+			return {"ok": false, "msg": "委托物品数量不足"}
+		if String(ord.get("tag", "")) == "any_seafood":
+			var order_ids: Array = ["Clam", "RawFish", "RazorClam", "BlueCrab", "SeaBream", "SeaUrchin", "LuminousSquid", "PearlOyster", "GoldenTuna"]
+			var rem: int = need
+			for sid in order_ids:
+				if rem <= 0:
+					break
+				var have: int = count_item(String(sid))
+				if have > 0:
+					var take: int = mini(have, rem)
+					remove_item(String(sid), take)
+					rem -= take
+		else:
+			remove_item(String(ord["item"]), need)
+		ord["done"] = true
+		orders_completed += 1
+		var rg: int = int(ord.get("reward_gold", 0))
+		gold += rg
+		var bi: String = String(ord.get("bonus_item", ""))
+		var bq: int = int(ord.get("bonus_qty", 0))
+		if not bi.is_empty() and bq > 0:
+			add_item(bi, bq)
+		vitals["san"] = clampf(float(vitals["san"]) + 8.0, 0.0, 100.0)
+		var bname: String = String(ItemDatabase.get_item(bi).get("name", bi)) if not bi.is_empty() else ""
+		var msg: String = "交付「%s」：+%d金%s！" % [String(ord["title"]), rg, (" +%s×%d" % [bname, bq]) if not bname.is_empty() else ""]
+		emit_fx("crit", TerrainData.MERCHANT_POS.x, TerrainData.MERCHANT_POS.y, bi if not bi.is_empty() else String(ord["item"]), maxi(1, bq), "coin")
+		var all_done: bool = not daily_orders.is_empty()
+		for o2 in daily_orders:
+			if not bool(o2.get("done", false)):
+				all_done = false
+				break
+		if all_done and not daily_orders_bonus_claimed:
+			daily_orders_bonus_claimed = true
+			gold += 50
+			msg += " · ★满单嘉奖+50金！"
+			emit_fx("discover", player_pos.x, player_pos.y, "EchoConch", 0, "victory")
+		log_event(msg, false, true)
+		return {"ok": true, "gold": rg, "bonus_item": bi, "bonus_qty": bq, "all_done": all_done, "msg": msg}
+	return {"ok": false, "msg": "未找到该港口委托"}
 
 
 func get_sell_price(item_id: String) -> int:
@@ -2098,62 +2351,116 @@ func get_next_milestone() -> Dictionary:
 		return {}
 	if cozy_mode:
 		if is_chapter_unlocked(3) and not has_raft:
-			return {"icon": "raft_sailing", "text": "浅海造木筏探双岛"}
+			return {"icon": "raft_sailing", "text": "浅海造木筏探双岛", "target_pos": Vector2(33.5, -15.5)}
 		if seafood_caught.is_empty():
-			return {"icon": "forage_pool", "text": "退潮赶海挖第一桶鲜"}
+			return {"icon": "forage_pool", "text": "退潮赶海挖第一桶鲜", "target_pos": get_nearest_exposed_forage_pos()}
 		if gold < 45 and not has_equip("TideRake") and not has_raft:
-			return {"icon": "merchant_ship", "text": "东南港商船卖海产"}
+			return {"icon": "merchant_ship", "text": "东南港商船卖海产", "target_pos": TerrainData.MERCHANT_POS}
 		if not has_raft:
-			return {"icon": "raft_sailing", "text": "浅海造木筏出海打鱼"}
+			return {"icon": "raft_sailing", "text": "浅海造木筏出海打鱼", "target_pos": Vector2(33.5, -15.5)}
 		if unlocked_sectors.size() < 2:
-			return {"icon": "item_compass", "text": "按[G]海图开拓外海"}
+			return {"icon": "item_compass", "text": "按[G]海图开拓外海", "target_pos": TerrainData.MERCHANT_POS}
 		if boat_tier < 2:
-			return {"icon": "fishing_sloop", "text": "商船升级Lv.2双帆船"}
+			return {"icon": "fishing_sloop", "text": "商船升级Lv.2双帆船", "target_pos": TerrainData.MERCHANT_POS}
 		var has_kitchen: bool = false
 		for bk in buildings:
 			if bk["type"] == "SeafoodKitchen":
 				has_kitchen = true
 				break
 		if not has_kitchen:
-			return {"icon": "seafood_kitchen", "text": "搭建海风海鲜料理台"}
+			return {"icon": "seafood_kitchen", "text": "搭建海风海鲜料理台", "target_pos": Vector2.INF}
 		if is_expedition_ready():
-			return {"icon": "patrol_sloop", "text": "领远征战利品(+%d金)" % int(active_expedition.get("reward_gold", 0))}
+			return {"icon": "patrol_sloop", "text": "领远征战利品(+%d金)" % int(active_expedition.get("reward_gold", 0)), "target_pos": get_patrol_boat_pos() if has_patrol_boat() else Vector2.INF}
 		if harbor_tribute_gold > 0:
-			return {"icon": "fish_market_stall", "text": "领港口收益 +%d金" % harbor_tribute_gold}
+			return {"icon": "fish_market_stall", "text": "领港口收益 +%d金" % harbor_tribute_gold, "target_pos": Vector2.INF}
 		if count_building_type("CrewBarracks") == 0:
-			return {"icon": "crew_barracks", "text": "建水手酒馆组建舰队"}
+			return {"icon": "crew_barracks", "text": "建水手酒馆组建舰队", "target_pos": Vector2.INF}
 		if crew_members.size() < 2:
-			return {"icon": "crew_fisher", "text": "按[L]招募渔港船员"}
+			return {"icon": "crew_fisher", "text": "按[L]招募渔港船员", "target_pos": Vector2.INF}
 		if unlocked_sectors.size() < 5:
-			return {"icon": "item_golden_tuna", "text": "开拓全部五片渔场"}
+			return {"icon": "item_golden_tuna", "text": "开拓全部五片渔场", "target_pos": TerrainData.MERCHANT_POS}
 		if outposts.size() < 4:
-			return {"icon": "outpost_flag_wild", "text": "远征收复外岛据点(%d/4)" % outposts.size()}
+			return {"icon": "outpost_flag_wild", "text": "远征收复外岛据点(%d/4)" % outposts.size(), "target_pos": _get_nearest_unconquered_outpost_pos()}
 		if count_building_type("ArchipelagoMonument") == 0:
-			return {"icon": "archipelago_monument", "text": "建造群岛港主灯碑"}
-		return {"icon": "archipelago_monument", "text": "登碑加冕群岛港主"}
+			return {"icon": "archipelago_monument", "text": "建造群岛港主灯碑", "target_pos": Vector2.INF}
+		return {"icon": "archipelago_monument", "text": "登碑加冕群岛港主", "target_pos": Vector2.INF}
 	if weather == "Typhoon":
-		return {"icon": "timber_hut", "text": "守住木屋扛台风"}
+		return {"icon": "timber_hut", "text": "守住木屋扛台风", "target_pos": Vector2.INF}
 	if not has_fire:
-		return {"icon": "campfire", "text": "高潮线上生篝火"}
+		return {"icon": "campfire", "text": "高潮线上生篝火", "target_pos": Vector2.INF}
 	if not has_shelter:
-		return {"icon": "lean_to_shelter", "text": "搭建庇护所"}
+		return {"icon": "lean_to_shelter", "text": "搭建庇护所", "target_pos": Vector2.INF}
 	if not has_equip("FlarePart") and not has_equip("RadioModule"):
-		return {"icon": "item_flare_part", "text": "退潮东行寻沉船"}
+		return {"icon": "item_flare_part", "text": "退潮东行寻沉船", "target_pos": TerrainData.SHIPWRECK_HATCH_POS}
 	if not has_raft:
-		return {"icon": "raft_sailing", "text": "打造木筏探群岛"}
+		return {"icon": "raft_sailing", "text": "打造木筏探群岛", "target_pos": Vector2(33.5, -15.5)}
 	if not has_equip("RadioModule") and has_unsearched_cabin():
-		return {"icon": "item_radio_module", "text": "深入沉船密舱"}
+		return {"icon": "item_radio_module", "text": "深入沉船密舱", "target_pos": TerrainData.SHIPWRECK_HATCH_POS}
 	if has_equip("RadioModule") and not lighthouse_repaired:
-		return {"icon": "lighthouse_tower", "text": "北航修复灯塔电台"}
+		return {"icon": "lighthouse_tower", "text": "北航修复灯塔电台", "target_pos": TerrainData.LIGHTHOUSE_POS}
 	if has_equip("BrassCompass") and in_raft:
-		return {"icon": "item_compass", "text": "驶向海域边界远航"}
+		return {"icon": "item_compass", "text": "驶向海域边界远航", "target_pos": Vector2.INF}
 	if not has_hut and day <= 5:
-		return {"icon": "timber_hut", "text": "造木屋备战台风"}
+		return {"icon": "timber_hut", "text": "造木屋备战台风", "target_pos": Vector2.INF}
 	if not has_equip("FireDrill"):
-		return {"icon": "item_fire_drill", "text": "制作钻木取火器"}
+		return {"icon": "item_fire_drill", "text": "制作钻木取火器", "target_pos": Vector2.INF}
 	if not has_beacon:
-		return {"icon": "signal_beacon", "text": "西北火山建烽火台"}
-	return {"icon": "flame_burst", "text": "点燃烽火逃离孤岛"}
+		return {"icon": "signal_beacon", "text": "西北火山建烽火台", "target_pos": TerrainData.HIGHLAND_PEAK}
+	return {"icon": "flame_burst", "text": "点燃烽火逃离孤岛", "target_pos": TerrainData.HIGHLAND_PEAK}
+
+
+func get_nearest_exposed_forage_pos() -> Vector2:
+	var best_p: Vector2 = Vector2.INF
+	var best_d: float = 99999.0
+	for fs in forage_spots:
+		if not is_sector_unlocked(String(fs.get("sector", "home_bay"))):
+			continue
+		if not is_forage_spot_exposed(fs):
+			continue
+		var fp: Vector2 = Vector2(float(fs["x"]), float(fs["z"]))
+		var d: float = player_pos.distance_to(fp)
+		if d < best_d:
+			best_d = d
+			best_p = fp
+	if best_p != Vector2.INF:
+		return best_p
+	if not forage_spots.is_empty():
+		return Vector2(float(forage_spots[0]["x"]), float(forage_spots[0]["z"]))
+	return Vector2.INF
+
+
+func _get_nearest_unconquered_outpost_pos() -> Vector2:
+	var best_p: Vector2 = Vector2.INF
+	var best_d: float = 99999.0
+	for op in ItemDatabase.OUTPOSTS:
+		var oid: String = String(op["id"])
+		if bool(outposts.get(oid, false)):
+			continue
+		if not is_sector_unlocked(String(op["sector"])):
+			continue
+		var opp: Vector2 = Vector2(float(op["x"]), float(op["z"]))
+		var d: float = player_pos.distance_to(opp)
+		if d < best_d:
+			best_d = d
+			best_p = opp
+	return best_p
+
+
+func get_objective_target() -> Dictionary:
+	if end_state != "Playing":
+		return {}
+	if has_deliverable_order():
+		return {"pos": TerrainData.MERCHANT_POS, "label": "交付悬赏", "urgent": true}
+	var ms: Dictionary = get_next_milestone()
+	var tp: Vector2 = ms.get("target_pos", Vector2.INF)
+	if tp != Vector2.INF:
+		return {"pos": tp, "label": String(ms.get("text", "")), "urgent": false}
+	if not active_event.is_empty():
+		return {"pos": Vector2(float(active_event["x"]), float(active_event["z"])), "label": String(active_event.get("title", "海上事件")), "urgent": true}
+	var out_p: Vector2 = _get_nearest_unconquered_outpost_pos()
+	if out_p != Vector2.INF:
+		return {"pos": out_p, "label": "外岛据点", "urgent": false}
+	return {}
 
 
 func _get_building_short_label(b: Dictionary) -> String:
@@ -2713,11 +3020,31 @@ func resolve_active_event(choice_idx: int = 0) -> Dictionary:
 	return MaritimeEvents.resolve_event(self, choice_idx)
 
 
+func spawn_shore_drift() -> Vector2:
+	var picks: Array = [
+		["PlasticBottle", "PlasticBottle", 1],
+		["Driftwood", "Plank", 1],
+		["VineBundle", "Vine", 2],
+		["ScrapCrate", "ScrapMetal", 1],
+	]
+	for _attempt in range(28):
+		var ang: float = _rng.randf_range(0.0, TAU)
+		var r: float = _rng.randf_range(31.0, 41.0)
+		var dx: float = cos(ang) * r
+		var dz: float = sin(ang) * r
+		var dh: float = TerrainData.sample_height(dx, dz)
+		if dh >= 0.02 and dh <= 0.55 and Vector2(dx, dz).distance_to(TerrainData.MERCHANT_POS) >= 5.0:
+			var pick: Array = picks[_rng.randi() % picks.size()]
+			_add_drift(pick[0], pick[1], int(pick[2]), dx, dz, true, _rng.randf_range(0.0, 6.28))
+			return Vector2(dx, dz)
+	return Vector2.INF
+
+
 func catch_crab(cid: int) -> Dictionary:
 	for c in crabs:
 		if int(c["id"]) == cid and bool(c["alive"]):
 			c["alive"] = false
-			c["respawn_h"] = 14.0
+			c["respawn_h"] = 24.0
 			add_item("Clam", 2)
 			stats["harvested"] = int(stats["harvested"]) + 1
 			var armed: bool = has_equip("StoneKnife") or spear_tier() > 0 or cozy_mode
@@ -2741,7 +3068,7 @@ func spear_fish(fid: int) -> Dictionary:
 				emit_fx("warn", float(f["x"]), float(f["z"]), "", 0, "warn")
 				return {"ok": false, "msg": "需制作石矛或铁鱼叉"}
 			f["alive"] = false
-			f["respawn_h"] = 10.0
+			f["respawn_h"] = 18.0
 			var yield_cnt: int = 1 if st == 1 else 2
 			add_item("RawFish", yield_cnt)
 			stats["harvested"] = int(stats["harvested"]) + 1
@@ -2778,7 +3105,22 @@ func harvest_node(nid: int) -> Dictionary:
 				return {"ok": false, "msg": "高潮淹没礁石，退潮后再来赶海！"}
 			n["ch"] = int(n["ch"]) - 1
 			if int(n["ch"]) <= 0:
-				n["regrow_h"] = 18.0 if n["kind"] in ["PalmTree", "BambooCluster"] else (14.0 if n["kind"] in ["BerryBush", "HerbTuft"] else 0.0)
+				var rg_h: float = 0.0
+				match String(n["kind"]):
+					"PalmTree":
+						rg_h = 48.0
+					"BambooCluster":
+						rg_h = 36.0
+					"BerryBush", "HerbTuft":
+						rg_h = 28.0
+					"TideClamRock":
+						rg_h = 20.0
+					"FlintBoulder":
+						rg_h = 72.0
+					_:
+						rg_h = 0.0
+				n["regrow_h"] = rg_h
+				n["regrow_max_h"] = rg_h
 			stats["harvested"] = int(stats["harvested"]) + 1
 			var nx: float = float(n["x"])
 			var nz: float = float(n["z"])
@@ -3425,22 +3767,11 @@ func _tick_vitals_and_buildings(game_hrs: float, scaled_dt: float) -> void:
 		if event_cooldown_h <= 0.0:
 			MaritimeEvents.spawn_event(self)
 
-	# Periodic ocean drift spawning
+	# Periodic ocean drift spawning (realistic 90s interval, capped at 6, strictly on beach shoreline)
 	_drift_timer += scaled_dt
-	if _drift_timer >= 36.0 and drift_items.size() < 9:
+	if _drift_timer >= 90.0 and drift_items.size() < 6:
 		_drift_timer = 0.0
-		var ang: float = _rng.randf_range(0.0, TAU)
-		var r: float = 34.5
-		var dx: float = cos(ang) * r
-		var dz: float = sin(ang) * r
-		var picks: Array = [
-			["PlasticBottle", "PlasticBottle", 1],
-			["Driftwood", "Plank", 1],
-			["VineBundle", "Vine", 2],
-			["ScrapCrate", "ScrapMetal", 1],
-		]
-		var pick: Array = picks[_rng.randi() % picks.size()]
-		_add_drift(pick[0], pick[1], int(pick[2]), dx, dz, true, _rng.randf_range(0.0, 6.28))
+		spawn_shore_drift()
 
 	# Tick scuttling beach crabs
 	for c in crabs:
@@ -3479,12 +3810,20 @@ func _tick_vitals_and_buildings(game_hrs: float, scaled_dt: float) -> void:
 		f["x"] = float(f["cx"]) + cos(float(f["ang"])) * float(f["rad"])
 		f["z"] = float(f["cz"]) + sin(float(f["ang"])) * float(f["rad"]) * 0.8
 
-	# Natural regrowth of chopped palms, bamboo, berries, herbs
+	# Realistic natural regrowth of chopped palms, bamboo, berries, herbs, boulders, and TideClamRock (high-tide wash)
 	for n in nodes:
-		if int(n["ch"]) <= 0 and float(n.get("regrow_h", 0.0)) > 0.0:
-			n["regrow_h"] = maxf(0.0, float(n["regrow_h"]) - game_hrs)
-			if float(n["regrow_h"]) <= 0.0:
-				n["ch"] = int(n["max_ch"])
+		if int(n["ch"]) <= 0:
+			var rmax: float = float(n.get("regrow_max_h", 0.0))
+			if float(n.get("regrow_h", 0.0)) > 0.0:
+				n["regrow_h"] = maxf(0.0, float(n["regrow_h"]) - game_hrs)
+			if rmax > 0.0 and float(n.get("regrow_h", 0.0)) <= 0.0:
+				if String(n["kind"]) == "TideClamRock":
+					if tide_height > 0.35:
+						n["ch"] = int(n["max_ch"])
+						n["regrow_max_h"] = 0.0
+				else:
+					n["ch"] = int(n["max_ch"])
+					n["regrow_max_h"] = 0.0
 
 	# Tick orange island cat「阿橘」wandering, companion-following (affinity >= 3), & napping around camp
 	if not cat_state.is_empty():

@@ -33,6 +33,7 @@ signal expedition_start_requested(exp_id: String)
 signal expedition_claim_requested
 signal demolish_mode_requested
 signal recall_boat_requested
+signal deliver_order_requested(order_id: String)
 
 var sim: IslandSimulation
 var font: Font
@@ -2175,6 +2176,94 @@ func refresh_merchant() -> void:
 		sell_all_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hot_h.add_child(sell_all_btn)
 		_merchant_box.add_child(hot_card)
+
+		# Daily Harbor Orders Bounty Board (3 fresh orders/day + 50g full-sweep bonus!)
+		if not sim.daily_orders.is_empty():
+			var ord_hdr: HBoxContainer = HBoxContainer.new()
+			ord_hdr.add_theme_constant_override("separation", 8)
+			var oh_lbl: Label = Label.new()
+			var done_cnt: int = 0
+			for od in sim.daily_orders:
+				if bool(od.get("done", false)):
+					done_cnt += 1
+			oh_lbl.text = "★ 今日港口悬赏委托 (%d/%d)  ·  全完成额外奖 +50 金" % [done_cnt, sim.daily_orders.size()]
+			oh_lbl.add_theme_font_override("font", font_serif_bold)
+			oh_lbl.add_theme_font_size_override("font_size", 13)
+			oh_lbl.add_theme_color_override("font_color", Color("#2A6D70") if not sim.daily_orders_bonus_claimed else Color("#7A5314"))
+			ord_hdr.add_child(oh_lbl)
+			_merchant_box.add_child(ord_hdr)
+
+			for ord in sim.daily_orders:
+				var oid_s: String = String(ord.get("id", ""))
+				var is_done: bool = bool(ord.get("done", false))
+				var can_del: bool = sim.can_deliver_order(ord)
+				var prog_v: int = mini(sim.get_order_progress(ord), int(ord.get("qty", 1)))
+				var need_v: int = int(ord.get("qty", 1))
+				var bi_s: String = String(ord.get("bonus_item", ""))
+				var bi_name: String = String(ItemDatabase.get_item(bi_s).get("name", bi_s)) if not bi_s.is_empty() else ""
+				var ocard: PanelContainer = PanelContainer.new()
+				ocard.add_theme_stylebox_override("panel", UITheme.parchment_card("ready" if can_del else ("gold" if is_done else "normal"), 12, 7))
+				var oh: HBoxContainer = HBoxContainer.new()
+				oh.add_theme_constant_override("separation", 10)
+				ocard.add_child(oh)
+
+				var oicon_f: PanelContainer = PanelContainer.new()
+				oicon_f.add_theme_stylebox_override("panel", UITheme.parchment_slot(4))
+				var oitr: TextureRect = TextureRect.new()
+				oitr.texture = SpriteLibrary.get_item_tex(String(ord.get("item", "Clam")))
+				oitr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				oitr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				oitr.custom_minimum_size = Vector2(32, 32)
+				oicon_f.add_child(oitr)
+				oh.add_child(oicon_f)
+
+				var ov: VBoxContainer = VBoxContainer.new()
+				ov.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				ov.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				ov.add_theme_constant_override("separation", 2)
+				var ot_l: Label = Label.new()
+				ot_l.text = "%s · %s" % [String(ord.get("title", "")), String(ord.get("patron", ""))]
+				ot_l.add_theme_font_override("font", font_serif_bold)
+				ot_l.add_theme_font_size_override("font_size", 13)
+				ot_l.add_theme_color_override("font_color", UITheme.INK_DARK)
+				ov.add_child(ot_l)
+				var os_l: Label = Label.new()
+				os_l.text = "需 %s ×%d (%d/%d)   ·   赏 %d金%s" % [
+					String(ord.get("item_label", ord.get("item", ""))), need_v, prog_v, need_v,
+					int(ord.get("reward_gold", 0)),
+					(" + %s×%d" % [bi_name, int(ord.get("bonus_qty", 0))]) if not bi_name.is_empty() else ""
+				]
+				os_l.add_theme_font_override("font", font_serif_reg)
+				os_l.add_theme_font_size_override("font_size", 11)
+				os_l.add_theme_color_override("font_color", Color("#1F6246") if can_del else UITheme.INK_MUTED)
+				ov.add_child(os_l)
+				oh.add_child(ov)
+
+				if is_done:
+					var dlbl: Label = Label.new()
+					dlbl.text = "已交付 ✓"
+					dlbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+					dlbl.add_theme_font_override("font", font_serif_bold)
+					dlbl.add_theme_font_size_override("font_size", 12)
+					dlbl.add_theme_color_override("font_color", UITheme.INK_GOOD)
+					oh.add_child(dlbl)
+				elif can_del:
+					var dbtn: Button = _make_button("交付领赏", "teal", func() -> void:
+						deliver_order_requested.emit(oid_s)
+					, Vector2(106, 34), 12, 12, 4)
+					dbtn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+					dbtn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+					oh.add_child(dbtn)
+				else:
+					var plbl: Label = Label.new()
+					plbl.text = "进度 %d/%d" % [prog_v, need_v]
+					plbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+					plbl.add_theme_font_override("font", font_num_bold)
+					plbl.add_theme_font_size_override("font_size", 11)
+					plbl.add_theme_color_override("font_color", UITheme.INK_MUTED)
+					oh.add_child(plbl)
+
+				_merchant_box.add_child(ocard)
 
 		var any_sellable: bool = false
 		for iid in sim.inventory.keys():

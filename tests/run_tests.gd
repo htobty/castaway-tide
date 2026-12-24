@@ -199,8 +199,9 @@ func _initialize() -> void:
 	var roast_r: Dictionary = sim.interact_building(int(cf["building"]["id"]))
 	_assert_true(roast_r["ok"] and sim.count_item("CookedFish") == 1 and sim.count_item("RawFish") == 0, "Direct campfire interact roasts RawFish into CookedFish")
 
-	# 22. Depleted PalmTree regrows naturally over time
+	# 22. Depleted PalmTree regrows naturally over realistic 48h cycle
 	sim = IslandSimulation.new(123)
+	sim.cozy_mode = true
 	var palm_node: Dictionary = sim.nodes[0]
 	for _k in range(int(palm_node["max_ch"])):
 		sim.harvest_node(int(palm_node["id"]))
@@ -208,7 +209,10 @@ func _initialize() -> void:
 	sim.time_scale = 5.0
 	for _t in range(45):
 		sim.tick(1.0)
-	_assert_true(depleted and int(palm_node["ch"]) == int(palm_node["max_ch"]), "Depleted PalmTree leaves stump and regrows naturally")
+	var still_stump: bool = int(palm_node["ch"]) == 0
+	for _t in range(60):
+		sim.tick(1.0)
+	_assert_true(depleted and still_stump and int(palm_node["ch"]) == int(palm_node["max_ch"]), "Depleted PalmTree stays stump at 22.5h and regrows naturally after 48h")
 
 	# 23. Hotbar use_item consumes item and updates vitals
 	sim = IslandSimulation.new(124)
@@ -773,11 +777,17 @@ func _initialize() -> void:
 	s58.day = int(floor(s58.total_hours / 24.0)) + 1
 	s58.recalc_env()
 	s58._tick_vitals_and_buildings(12.5, 12.5 * (IslandSimulation.REAL_SECONDS_PER_DAY / 24.0))
+	var still_dead_12h: bool = not bool(t3_spot["alive"])
+	s58.total_hours += 4.0
+	s58.hour = fmod(s58.total_hours, 24.0)
+	s58.day = int(floor(s58.total_hours / 24.0)) + 1
+	s58.recalc_env()
+	s58._tick_vitals_and_buildings(4.0, 4.0 * (IslandSimulation.REAL_SECONDS_PER_DAY / 24.0))
 	_assert_true(
 		not bool(f_shore.get("ok", false)) and not bool(f_locked.get("ok", false))
 		and bool(f_ok.get("ok", false)) and int(f_ok.get("amt", 0)) >= 3
-		and dead_now and bool(t3_spot["alive"]),
-		"Offshore fishing gates on boat/Tier 3 gear, scales yield with net+buff (capped at 3), and respawns after 12.0h"
+		and dead_now and still_dead_12h and bool(t3_spot["alive"]),
+		"Offshore fishing gates on boat/Tier 3 gear, scales yield with net+buff (capped at 3), and respawns after 16.0h"
 	)
 
 	# 59. Daily hot-sale 1.5x pricing, sell_item, and sell_all_raw_seafood
@@ -1837,6 +1847,149 @@ func _initialize() -> void:
 	_assert_true(
 		not palm_block and hull_dist >= 3.39 and app_m114 != Vector2.INF and app_m114.distance_to(TerrainData.MERCHANT_POS) >= 3.39,
 		"ProceduralAudio.ensure_playing() is safe, PLAYER_SPAWN is clear, and Merchant Ship hull blocks low-tide walk-on"
+	)
+
+	# 115. Realistic regrowth timers & TideClamRock high-tide wash + 8h forage refill cooldown
+	var s115: IslandSimulation = IslandSimulation.new(1150)
+	s115.tide_height = -0.50
+	var palm115: Dictionary = {}
+	var clam115: Dictionary = {}
+	var flint115: Dictionary = {}
+	for n in s115.nodes:
+		if String(n["kind"]) == "PalmTree" and palm115.is_empty():
+			palm115 = n
+		elif String(n["kind"]) == "TideClamRock" and clam115.is_empty():
+			clam115 = n
+		elif String(n["kind"]) == "FlintBoulder" and flint115.is_empty():
+			flint115 = n
+	for _i in range(3):
+		s115.harvest_node(int(palm115["id"]))
+		s115.harvest_node(int(flint115["id"]))
+	for _i in range(2):
+		s115.harvest_node(int(clam115["id"]))
+	var timers_ok: bool = is_equal_approx(float(palm115["regrow_max_h"]), 48.0) and is_equal_approx(float(flint115["regrow_max_h"]), 72.0) and is_equal_approx(float(clam115["regrow_max_h"]), 20.0)
+	# Even if regrow_h hits 0, TideClamRock must wait for high tide (> 0.35)
+	clam115["regrow_h"] = 0.0
+	s115.tide_height = -0.45
+	s115._tick_vitals_and_buildings(0.5, 5.0)
+	var clam_waits_low: bool = int(clam115["ch"]) == 0
+	s115.total_hours = 11.0
+	s115.hour = 11.0
+	s115.recalc_env() # high tide
+	s115._tick_vitals_and_buildings(0.5, 5.0)
+	var clam_refills_high: bool = int(clam115["ch"]) == int(clam115["max_ch"])
+	# Forage 8h cooldown prevents instant refill on high tide if looted < 8h ago
+	var sp115: Dictionary = s115.forage_spots[0]
+	s115.tide_height = -0.55
+	s115.total_hours = 15.5
+	s115.forage_spot(int(sp115["id"]), 0)
+	s115.total_hours = 20.0 # only +4.5h (< 8h)
+	s115.hour = 20.0
+	s115.recalc_env()
+	var still_looted_early: bool = bool(sp115["looted"])
+	s115.total_hours = 24.0 + 11.0 # +19.5h (> 8h) & high tide
+	s115.day = 2
+	s115.hour = 11.0
+	s115.recalc_env()
+	var refilled_late: bool = not bool(sp115["looted"])
+	_assert_true(
+		timers_ok and clam_waits_low and clam_refills_high and still_looted_early and refilled_late,
+		"Realistic regrowth timers (48/72/20h), TideClamRock high-tide wash, and 8h forage refill cooldown enforced"
+	)
+
+	# 116. Starter tide pools clear of Merchant Ship mast & spawn_shore_drift() lands on valid shoreline
+	var s116: IslandSimulation = IslandSimulation.new(1160)
+	var pool0_d: float = Vector2(float(s116.forage_spots[0]["x"]), float(s116.forage_spots[0]["z"])).distance_to(TerrainData.PLAYER_SPAWN)
+	var mast_overlap: bool = false
+	for fs in s116.forage_spots:
+		var fx116: float = float(fs["x"])
+		var fz116: float = float(fs["z"])
+		if absf(fx116 - TerrainData.MERCHANT_POS.x) < 4.5 and fz116 >= -23.0 and fz116 <= -13.0:
+			mast_overlap = true
+	var drift_ok116: bool = true
+	for _k in range(6):
+		var dp116: Vector2 = s116.spawn_shore_drift()
+		if dp116 == Vector2.INF:
+			drift_ok116 = false
+		else:
+			var dh116: float = TerrainData.sample_height(dp116.x, dp116.y)
+			if dh116 < 0.02 or dh116 > 0.55:
+				drift_ok116 = false
+	_assert_true(
+		pool0_d < 10.0 and not mast_overlap and drift_ok116,
+		"Starter tide pool is <10m from spawn, zero pools overlap Merchant mast, and shore drift lands in 0.02..0.55m"
+	)
+
+	# 117. Timing catch quality (Perfect +1 yield, streak bonus gold; Normal resets streak)
+	var s117: IslandSimulation = IslandSimulation.new(1170)
+	s117.tide_height = -0.55
+	var g0_117: int = s117.gold
+	var r1_117: Dictionary = s117.forage_spot(int(s117.forage_spots[0]["id"]), 2)
+	var r2_117: Dictionary = s117.forage_spot(int(s117.forage_spots[1]["id"]), 2)
+	var streak_after_2: int = s117.forage_streak
+	var g_gain_117: int = s117.gold - g0_117
+	s117.forage_spot(int(s117.forage_spots[2]["id"]), 0)
+	var streak_reset: int = s117.forage_streak
+	s117.in_raft = true
+	s117.boat_tier = 2
+	var f117: Dictionary = s117.fish_offshore_spot(int(s117.fishing_spots[0]["id"]), 2)
+	_assert_true(
+		int(r1_117["amt"]) == 2 and int(r2_117["amt"]) == 2 and streak_after_2 == 2 and g_gain_117 == 10
+		and streak_reset == 0 and int(f117["amt"]) == 2 and float(s117.fishing_spots[0]["respawn_h"]) >= 16.0,
+		"Timing catch Perfect grants +1 yield and combo streak gold (+10g on x2), Normal resets streak, offshore respawn=16h"
+	)
+
+	# 118. Daily Harbor Orders: Day 1 generates 3 orders, consumes lowest seafood first, grants +50g full-sweep bonus
+	var s118: IslandSimulation = IslandSimulation.new(1180)
+	s118.inventory = {"Clam": 2, "PearlOyster": 1, "Coconut": 2, "BlueCrab": 2}
+	var g0_118: int = s118.gold
+	var o1_r: Dictionary = s118.deliver_harbor_order(String(s118.daily_orders[0]["id"]))
+	var pearl_kept: bool = s118.count_item("PearlOyster") == 1 and s118.count_item("Clam") == 0
+	var o2_r: Dictionary = s118.deliver_harbor_order(String(s118.daily_orders[1]["id"]))
+	var o3_r: Dictionary = s118.deliver_harbor_order(String(s118.daily_orders[2]["id"]))
+	var expected_g118: int = g0_118 + 42 + 36 + 68 + 50
+	s118.day = 2
+	s118.refresh_daily_market()
+	_assert_true(
+		bool(o1_r["ok"]) and pearl_kept and bool(o2_r["ok"]) and bool(o3_r["ok"]) and bool(o3_r["all_done"])
+		and s118.gold == expected_g118 and s118.orders_completed == 3 and s118.daily_orders.size() == 3
+		and not bool(s118.daily_orders[0]["done"]),
+		"Daily Harbor Orders keep PearlOyster when consuming Clam, award +50g full-sweep bonus, and refresh on Day 2"
+	)
+
+	# 119. Objective target & milestone target_pos route cleanly between tide pool and ready order / merchant ship
+	var s119: IslandSimulation = IslandSimulation.new(1190)
+	s119.cozy_mode = true
+	s119.tide_height = -0.55
+	var ms119: Dictionary = s119.get_next_milestone()
+	var obj_pool: Dictionary = s119.get_objective_target()
+	s119.add_item("Clam", 2)
+	var obj_ord: Dictionary = s119.get_objective_target()
+	_assert_true(
+		ms119.has("target_pos") and ms119["target_pos"] != Vector2.INF
+		and obj_pool.get("pos", Vector2.INF) != Vector2.INF and not bool(obj_pool.get("urgent", true))
+		and obj_ord.get("pos", Vector2.INF) == TerrainData.MERCHANT_POS and bool(obj_ord.get("urgent", false)),
+		"Milestone target_pos and get_objective_target() route from nearest tide pool to Merchant Ship on ready order"
+	)
+
+	# 120. SaveManager v11 round-trip persists daily_orders, orders_completed, forage_streak, regrow_max_h, refill_after_h
+	var s120_a: IslandSimulation = IslandSimulation.new(1200)
+	s120_a.forage_streak = 3
+	s120_a.orders_completed = 2
+	s120_a.daily_orders[0]["done"] = true
+	s120_a.forage_spots[0]["looted"] = true
+	s120_a.forage_spots[0]["refill_after_h"] = 22.5
+	s120_a.nodes[0]["ch"] = 0
+	s120_a.nodes[0]["regrow_h"] = 41.0
+	s120_a.nodes[0]["regrow_max_h"] = 48.0
+	var ser120: Dictionary = SaveManager.serialize_sim(s120_a)
+	var s120_b: IslandSimulation = IslandSimulation.new(1201)
+	var ok120: bool = SaveManager.deserialize_sim(s120_b, ser120)
+	_assert_true(
+		ok120 and int(ser120["version"]) == 11 and s120_b.forage_streak == 3 and s120_b.orders_completed == 2
+		and bool(s120_b.daily_orders[0]["done"]) and is_equal_approx(float(s120_b.forage_spots[0]["refill_after_h"]), 22.5)
+		and is_equal_approx(float(s120_b.nodes[0]["regrow_max_h"]), 48.0),
+		"SaveManager v11 persists daily orders, forage streak, refill_after_h, and regrow_max_h"
 	)
 
 	SpriteLibrary.clear_caches()

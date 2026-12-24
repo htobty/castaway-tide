@@ -21,7 +21,7 @@ static func serialize_sim(sim: IslandSimulation) -> Dictionary:
 	var dt: Dictionary = Time.get_datetime_dict_from_system()
 	var saved_at: String = "%02d-%02d %02d:%02d" % [int(dt.get("month", 1)), int(dt.get("day", 1)), int(dt.get("hour", 0)), int(dt.get("minute", 0))]
 	return {
-		"version": 10,
+		"version": 11,
 		"saved_at": saved_at,
 		"day": sim.day,
 		"hour": sim.hour,
@@ -45,6 +45,10 @@ static func serialize_sim(sim: IslandSimulation) -> Dictionary:
 		"market_hot_items": sim.market_hot_items.duplicate(true),
 		"active_buffs": sim.active_buffs.duplicate(true),
 		"merchant_last_day": sim.merchant_last_day,
+		"forage_streak": sim.forage_streak,
+		"daily_orders": sim.daily_orders.duplicate(true),
+		"orders_completed": sim.orders_completed,
+		"daily_orders_bonus_claimed": sim.daily_orders_bonus_claimed,
 		"forage_spots": sim.forage_spots.duplicate(true),
 		"fishing_spots": sim.fishing_spots.duplicate(true),
 		"crew_members": sim.crew_members.duplicate(true),
@@ -142,6 +146,13 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 	else:
 		sim.active_buffs = {}
 	sim.merchant_last_day = int(data.get("merchant_last_day", sim.day))
+	sim.forage_streak = int(data.get("forage_streak", 0))
+	sim.orders_completed = int(data.get("orders_completed", 0))
+	sim.daily_orders_bonus_claimed = bool(data.get("daily_orders_bonus_claimed", false))
+	if data.has("daily_orders") and typeof(data["daily_orders"]) == TYPE_ARRAY and data["daily_orders"].size() > 0:
+		sim.daily_orders = data["daily_orders"].duplicate(true)
+	else:
+		sim.refresh_daily_orders()
 	if data.has("forage_spots") and typeof(data["forage_spots"]) == TYPE_ARRAY and data["forage_spots"].size() > 0:
 		sim.forage_spots = []
 		for fs in data["forage_spots"]:
@@ -149,7 +160,9 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 				"id": int(fs["id"]), "x": float(fs["x"]), "z": float(fs["z"]),
 				"kind": String(fs["kind"]), "min_tide_expose": float(fs["min_tide_expose"]),
 				"sector": String(fs.get("sector", "home_bay")),
-				"looted": bool(fs.get("looted", false)), "seed": float(fs.get("seed", 0.0)),
+				"looted": bool(fs.get("looted", false)),
+				"refill_after_h": float(fs.get("refill_after_h", 0.0)),
+				"seed": float(fs.get("seed", 0.0)),
 				"y": float(fs.get("y", TerrainData.sample_height(float(fs["x"]), float(fs["z"])))),
 			})
 	if data.has("fishing_spots") and typeof(data["fishing_spots"]) == TYPE_ARRAY and data["fishing_spots"].size() > 0:
@@ -225,11 +238,14 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 
 	sim.nodes.clear()
 	for n in data.get("nodes", []):
+		var rg_val: float = float(n.get("regrow_h", 0.0))
+		var rg_max: float = float(n.get("regrow_max_h", rg_val if rg_val > 0.0 else 0.0))
 		sim.nodes.append({
 			"id": int(n["id"]), "kind": String(n["kind"]),
 			"x": float(n["x"]), "z": float(n["z"]), "y": float(n["y"]),
 			"ch": int(n["ch"]), "max_ch": int(n["max_ch"]),
-			"regrow_h": float(n.get("regrow_h", 0.0)),
+			"regrow_h": rg_val,
+			"regrow_max_h": rg_max,
 		})
 
 	sim.drift_items.clear()
