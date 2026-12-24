@@ -1934,9 +1934,9 @@ func _initialize() -> void:
 	s117.boat_tier = 2
 	var f117: Dictionary = s117.fish_offshore_spot(int(s117.fishing_spots[0]["id"]), 2)
 	_assert_true(
-		int(r1_117["amt"]) == 2 and int(r2_117["amt"]) == 2 and streak_after_2 == 2 and g_gain_117 == 10
+		int(r1_117["amt"]) == 2 and int(r2_117["amt"]) == 2 and streak_after_2 == 2 and g_gain_117 >= 10
 		and streak_reset == 0 and int(f117["amt"]) == 2 and float(s117.fishing_spots[0]["respawn_h"]) >= 16.0,
-		"Timing catch Perfect grants +1 yield and combo streak gold (+10g on x2), Normal resets streak, offshore respawn=16h"
+		"Timing catch Perfect grants +1 yield and combo streak + star bonus gold (>=10g), Normal resets streak, offshore respawn=16h"
 	)
 
 	# 118. Daily Harbor Orders: Day 1 generates 3 orders, consumes lowest seafood first, grants +50g full-sweep bonus
@@ -1972,7 +1972,7 @@ func _initialize() -> void:
 		"Milestone target_pos and get_objective_target() route from nearest tide pool to Merchant Ship on ready order"
 	)
 
-	# 120. SaveManager v11 round-trip persists daily_orders, orders_completed, forage_streak, regrow_max_h, refill_after_h
+	# 120. SaveManager v11+ round-trip persists daily_orders, orders_completed, forage_streak, regrow_max_h, refill_after_h
 	var s120_a: IslandSimulation = IslandSimulation.new(1200)
 	s120_a.forage_streak = 3
 	s120_a.orders_completed = 2
@@ -1986,11 +1986,151 @@ func _initialize() -> void:
 	var s120_b: IslandSimulation = IslandSimulation.new(1201)
 	var ok120: bool = SaveManager.deserialize_sim(s120_b, ser120)
 	_assert_true(
-		ok120 and int(ser120["version"]) == 11 and s120_b.forage_streak == 3 and s120_b.orders_completed == 2
+		ok120 and int(ser120["version"]) >= 11 and s120_b.forage_streak == 3 and s120_b.orders_completed == 2
 		and bool(s120_b.daily_orders[0]["done"]) and is_equal_approx(float(s120_b.forage_spots[0]["refill_after_h"]), 22.5)
 		and is_equal_approx(float(s120_b.nodes[0]["regrow_max_h"]), 48.0),
-		"SaveManager v11 persists daily orders, forage streak, refill_after_h, and regrow_max_h"
+		"SaveManager v11+ persists daily orders, forage streak, refill_after_h, and regrow_max_h"
 	)
+
+	# 121. Solid obstacle collisions, circular tangent sliding, facing_dir up, and anti-stuck escape
+	var s121: IslandSimulation = IslandSimulation.new(1210)
+	s121.cozy_mode = true
+	var palm0: Dictionary = s121.nodes[0] # PalmTree (12, 8)
+	var tp121: Vector2 = Vector2(float(palm0["x"]), float(palm0["z"]))
+	s121.player_pos = tp121 + Vector2(-1.4, 0.0)
+	for _k in range(14):
+		s121.move_player(Vector2(1.0, 0.0), 0.1)
+	var stayed_out: bool = s121.player_pos.distance_to(tp121) >= 0.61
+	# Anti-stuck escape when placed inside trunk radius
+	s121.player_pos = tp121 + Vector2(-0.2, 0.0)
+	var esc_res: Dictionary = s121.move_player(Vector2(-1.0, 0.0), 0.1)
+	var up_res: Dictionary = s121.move_player(Vector2(0.0, 1.0), 0.1)
+	_assert_true(
+		stayed_out and bool(esc_res["moved"]) and s121.facing_dir == "up" and bool(up_res["moved"])
+		and not s121.is_on_foot_accessible(tp121),
+		"Solid obstacle collision blocks/slides around PalmTree, allows anti-stuck escape, and tracks facing_dir='up'"
+	)
+
+	# 122. Cat personal-space separation, treasure sniffing, and state machine transitions
+	var s122: IslandSimulation = IslandSimulation.new(1220)
+	s122.cozy_mode = true
+	s122.tide_height = -0.35
+	s122.cat_state["x"] = 18.0
+	s122.cat_state["z"] = -18.0
+	s122.player_pos = Vector2(18.5, -18.0) # 0.5m < 1.45m separation!
+	s122.tick(0.25)
+	var sep_ok: bool = Vector2(float(s122.cat_state["x"]), float(s122.cat_state["z"])).distance_to(s122.player_pos) > 0.65 and bool(s122.cat_state["is_moving"]) and String(s122.cat_state["state"]) == "trot"
+	s122.cat_state["sniff_cd"] = 0.0
+	s122.cat_state["x"] = 20.5
+	s122.cat_state["z"] = -18.0
+	s122.tick(0.25)
+	_assert_true(
+		sep_ok and not s122.buried_treasure.is_empty() and float(s122.cat_state["walk_dist"]) > 0.0,
+		"Cat separates when player overlaps (<1.45m), enters trot with walk_dist, and sniffs buried treasure"
+	)
+
+	# 123. Non-overlapping starter spawns & Day 1 active order priority (赶海鲜贝桶)
+	var s123: IslandSimulation = IslandSimulation.new(1230)
+	var min_echo_d: float = 999.0
+	for e123 in s123.tide_echoes:
+		var ep123: Vector2 = Vector2(float(e123["x"]), float(e123["z"]))
+		for n123 in s123.nodes:
+			min_echo_d = minf(min_echo_d, ep123.distance_to(Vector2(float(n123["x"]), float(n123["z"]))))
+	var ord123: Dictionary = s123.get_best_active_order()
+	_assert_true(
+		min_echo_d >= 1.8 and String(ord123.get("tag", "")) == "any_seafood" and s123.sand_spouts.size() >= 1,
+		"Echoes clear resource nodes (>=1.8m), Day 1 active order prioritizes any_seafood, and starter sand-spout spawns"
+	)
+
+	# 124. Crab fleeing chase behavior & rare Golden Crab reward
+	var s124: IslandSimulation = IslandSimulation.new(1240)
+	s124.cozy_mode = true
+	s124.tide_height = -0.35
+	var g_crab: Dictionary = {}
+	for c124 in s124.crabs:
+		if bool(c124.get("golden", false)):
+			g_crab = c124
+			break
+	var gc_ok: bool = not g_crab.is_empty()
+	if gc_ok:
+		s124.player_pos = Vector2(float(g_crab["x"]) - 2.0, float(g_crab["z"]))
+		s124.tick(0.2)
+		var fled: bool = bool(g_crab["fleeing"]) and float(g_crab.get("walk_dist", 0.0)) > 0.1
+		var g0_124: int = s124.gold
+		var cr_res: Dictionary = s124.catch_crab(int(g_crab["id"]))
+		gc_ok = fled and bool(cr_res.get("ok", false)) and bool(cr_res.get("golden", false)) and s124.gold >= g0_124 + 18 and s124.count_item("BlueCrab") >= 2
+	_assert_true(gc_ok, "Golden crab flees from nearby player with walk_dist and awards BlueCrab x2 + >=18 gold")
+
+	# 125. Dynamic beach sand-spouts & buried treasure dig loop
+	var s125: IslandSimulation = IslandSimulation.new(1250)
+	s125.cozy_mode = true
+	s125.tide_height = -0.45
+	var sp0_id: int = int(s125.sand_spouts[0]["id"])
+	var dig_sp: Dictionary = s125.dig_sand_spout(sp0_id)
+	var bt_pos: Vector2 = s125.spawn_buried_treasure(Vector2(16.0, -18.0))
+	var g0_125: int = s125.gold
+	var dig_bt: Dictionary = s125.dig_buried_treasure()
+	_assert_true(
+		bool(dig_sp.get("ok", false)) and s125.sand_spouts.is_empty() and bt_pos != Vector2.INF
+		and bool(dig_bt.get("ok", false)) and s125.buried_treasure.is_empty() and s125.gold > g0_125
+		and float(s125.cat_state.get("sniff_cd", 0.0)) >= 90.0,
+		"dig_sand_spout awards shellfish and clears spout; dig_buried_treasure awards gold+rare seafood and resets sniff_cd"
+	)
+
+	# 126. Seafood catch weight records & quality>=2 star bonus gold
+	var s126: IslandSimulation = IslandSimulation.new(1260)
+	s126.tide_height = -0.55
+	var g0_126: int = s126.gold
+	var r126: Dictionary = s126.forage_spot(int(s126.forage_spots[0]["id"]), 2)
+	var item126: String = String(r126["item"])
+	_assert_true(
+		bool(r126["is_record"]) and float(s126.seafood_records.get(item126, 0.0)) > 0.0
+		and s126.gold > g0_126 and int(r126["bonus_gold"]) >= 2,
+		"forage_spot records personal best weight in seafood_records and awards quality>=2 star bonus gold"
+	)
+
+	# 127. SaveManager v12 round-trip + v11 backward compatibility
+	var s127_a: IslandSimulation = IslandSimulation.new(1270)
+	s127_a.facing_dir = "up"
+	s127_a.seafood_records = {"BlueCrab": 1.4, "GoldenTuna": 18.6}
+	s127_a.spawn_buried_treasure(Vector2(18.0, -18.0))
+	s127_a.cat_state["state"] = "sleep"
+	s127_a.cat_state["walk_dist"] = 7.5
+	var ser127: Dictionary = SaveManager.serialize_sim(s127_a)
+	var s127_b: IslandSimulation = IslandSimulation.new(1271)
+	var ok127: bool = SaveManager.deserialize_sim(s127_b, ser127)
+	# Strip v12 keys to simulate v11 legacy save
+	var legacy127: Dictionary = ser127.duplicate(true)
+	legacy127["version"] = 11
+	legacy127.erase("seafood_records")
+	legacy127.erase("buried_treasure")
+	legacy127.erase("facing_dir")
+	legacy127["cat_state"].erase("state")
+	var s127_c: IslandSimulation = IslandSimulation.new(1272)
+	var ok127_leg: bool = SaveManager.deserialize_sim(s127_c, legacy127)
+	_assert_true(
+		ok127 and int(ser127["version"]) == 12 and s127_b.facing_dir == "up"
+		and is_equal_approx(float(s127_b.seafood_records.get("GoldenTuna", 0.0)), 18.6)
+		and not s127_b.buried_treasure.is_empty() and String(s127_b.cat_state["state"]) == "sleep"
+		and ok127_leg and s127_c.facing_dir == "side" and s127_c.cat_state.has("state"),
+		"SaveManager v12 round-trips records, treasure, facing_dir, cat state, and loads legacy v11 saves safely"
+	)
+
+	# 128. All new v2.0 animation sprites exist and load non-null with crisp fill heights
+	var v2_keys: Array = [
+		"player_base_walk_0", "player_base_walk_1", "player_base_walk_2", "player_base_walk_3",
+		"player_base_run_0", "player_base_up_0", "player_base_up_1",
+		"player_action_chop", "player_action_dig",
+		"player_equipped_walk_0", "player_equipped_walk_1", "player_equipped_walk_2", "player_equipped_walk_3",
+		"player_equipped_run_0", "player_equipped_up_0", "player_equipped_up_1",
+		"cat_walk_0", "cat_walk_1", "cat_walk_2", "cat_walk_3", "cat_sleep",
+		"crab_walk_0", "crab_walk_1", "seagull", "seagull_wings_down",
+	]
+	var missing_v2: Array = []
+	for vk in v2_keys:
+		if SpriteLibrary.get_tex(String(vk)) == null:
+			missing_v2.append(vk)
+	_assert_true(missing_v2.is_empty(), "All %d v2.0 animation sprites load cleanly (missing=%s)" % [v2_keys.size(), str(missing_v2)])
 
 	SpriteLibrary.clear_caches()
 	UITheme.clear_caches()

@@ -8,7 +8,7 @@ config_version=5
 
 config/name="潮汐孤岛 · 渔港物语 · Castaway Tide"
 config/description="Cozy stylized 2.5D coastal healing adventure & island life game built with Godot 4"
-config/version="1.1.0-web"
+config/version="2.0.0-web"
 run/main_scene="res://scenes/MainIsland.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"

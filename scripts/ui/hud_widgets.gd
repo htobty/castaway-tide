@@ -549,6 +549,16 @@ class ClockTideMinimapWidget:
 			draw_arc(scp, 16.5, 0.0, TAU, 20, Color(0.68, 0.72, 0.68, 0.75), 1.0, true)
 			draw_circle(scp, 2.2, Color("#6D7470"))
 
+		if not sim.buried_treasure.is_empty():
+			var btp: Vector2 = _world_to_mini(float(sim.buried_treasure["x"]), float(sim.buried_treasure["z"]))
+			var bpulse: float = 4.2 + sin(anim_time * 5.2) * 1.4
+			draw_circle(btp, bpulse + 2.2, Color(1.0, 0.86, 0.30, 0.38))
+			draw_colored_polygon(PackedVector2Array([
+				btp + Vector2(0, -4.6), btp + Vector2(4.2, 0),
+				btp + Vector2(0, 4.6), btp + Vector2(-4.2, 0),
+			]), Color("#FFD44D"))
+			draw_circle(btp, 1.4, Color("#FFFBF0"))
+
 		if not sim.active_event.is_empty():
 			var ev_p: Vector2 = _world_to_mini(float(sim.active_event["x"]), float(sim.active_event["z"]))
 			var er: float = 3.8 + fmod(anim_time * 4.0, 4.0)

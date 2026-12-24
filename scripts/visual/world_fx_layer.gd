@@ -10,6 +10,7 @@ var demolish_mode: bool = false
 var demolish_target_pos: Vector2 = Vector2.INF
 var timing_state: Dictionary = {}
 var objective_target: Dictionary = {}
+var hover_pos: Vector2 = Vector2.INF
 var anim_time: float = 0.0
 
 var _popups: Array = [] # {pos: Vector2, tex: Texture2D, text: String, col: Color, age: float, dur: float}
@@ -17,6 +18,8 @@ var _particles: Array = [] # {pos: Vector2, vel: Vector2, col: Color, size: floa
 var _ripples: Array = [] # {pos: Vector2, col: Color, max_r: float, age: float, dur: float}
 var _echo_waves: Array = [] # {pos: Vector2, angle: float, has_target: bool, age: float, dur: float}
 var _bubbles: Array = [] # {pos: Vector2, text: String, age: float, dur: float}
+var _loot_orbs: Array = [] # {start: Vector2, apex: Vector2, tex: Texture2D, age: float}
+var _tool_arcs: Array = [] # {pos: Vector2, kind: String, flip: bool, age: float, dur: float}
 var _move_marker: Dictionary = {} # {pos: Vector2, age: float}
 
 
@@ -24,6 +27,28 @@ func setup(simulation: IslandSimulation) -> void:
 	sim = simulation
 	font = UITheme.get_serif_bold()
 	num_font = UITheme.get_num_bold()
+
+
+func spawn_loot_orb(wx: float, wz: float, item_id: String) -> void:
+	var tex: Texture2D = SpriteLibrary.get_item_tex(item_id) if not item_id.is_empty() else null
+	if tex == null:
+		return
+	var wy: float = maxf(TerrainData.sample_height(wx, wz), sim.tide_height if sim != null else 0.0)
+	var start: Vector2 = TerrainData.world_to_25d(wx, wy + 0.65, wz)
+	var dx: float = randf_range(-44.0, 44.0)
+	_loot_orbs.append({
+		"start": start,
+		"land": start + Vector2(dx, randf_range(2.0, 14.0)),
+		"tex": tex,
+		"age": 0.0,
+	})
+
+
+func spawn_tool_arc(wx: float, wz: float, kind: String = "chop") -> void:
+	var wy: float = maxf(TerrainData.sample_height(wx, wz), sim.tide_height if sim != null else 0.0)
+	var p_scr: Vector2 = TerrainData.world_to_25d(wx, wy + 0.85, wz)
+	var flip: bool = (wx < sim.player_pos.x) if sim != null else false
+	_tool_arcs.append({"pos": p_scr, "kind": kind, "flip": flip, "age": 0.0, "dur": 0.22})
 
 
 func spawn_echo_wave(wx: float, wz: float, target_angle: float = 0.0, has_target: bool = false) -> void:
@@ -39,8 +64,8 @@ func spawn_echo_wave(wx: float, wz: float, target_angle: float = 0.0, has_target
 
 func spawn_heart_bubble(wx: float, wz: float, txt: String) -> void:
 	var wy: float = maxf(TerrainData.sample_height(wx, wz), sim.tide_height if sim != null else 0.0)
-	var base: Vector2 = TerrainData.world_to_25d(wx, wy + 2.85, wz)
-	_bubbles.append({"pos": base, "text": txt, "age": 0.0, "dur": 2.1})
+	var base: Vector2 = TerrainData.world_to_25d(wx, wy + 3.45, wz)
+	_bubbles.append({"pos": base, "text": txt, "age": 0.0, "dur": 2.4})
 	for i in range(6):
 		_particles.append({
 			"pos": base + Vector2(randf_range(-16.0, 16.0), randf_range(-6.0, 8.0)),
@@ -194,6 +219,14 @@ func _process(delta: float) -> void:
 		_bubbles[i]["age"] += delta
 		if float(_bubbles[i]["age"]) >= float(_bubbles[i]["dur"]):
 			_bubbles.remove_at(i)
+	for i in range(_loot_orbs.size() - 1, -1, -1):
+		_loot_orbs[i]["age"] = float(_loot_orbs[i]["age"]) + delta
+		if float(_loot_orbs[i]["age"]) >= 0.88:
+			_loot_orbs.remove_at(i)
+	for i in range(_tool_arcs.size() - 1, -1, -1):
+		_tool_arcs[i]["age"] = float(_tool_arcs[i]["age"]) + delta
+		if float(_tool_arcs[i]["age"]) >= float(_tool_arcs[i]["dur"]):
+			_tool_arcs.remove_at(i)
 	if not _move_marker.is_empty():
 		_move_marker["age"] = float(_move_marker["age"]) + delta
 		if float(_move_marker["age"]) > 0.65:
@@ -273,10 +306,32 @@ func _draw() -> void:
 				spts.append(tip_p + Vector2(cos(sa2) * sr, sin(sa2) * sr))
 			draw_colored_polygon(spts, Color(1.0, 0.97, 0.78, arc_fade))
 
+	if sim.end_state == "Playing" and not build_mode and not demolish_mode and hover_pos != Vector2.INF:
+		var hp: float = 0.72 + 0.28 * sin(anim_time * 4.5)
+		_draw_ellipse_ring(hover_pos, 32.0 + hp * 4.0, (32.0 + hp * 4.0) * TerrainData.OBLIQUE_Y, Color(1.0, 0.88, 0.44, 0.62 * hp), 2.4)
+
 	if not _move_marker.is_empty():
 		var mt: float = clampf(float(_move_marker["age"]) / 0.65, 0.0, 1.0)
 		var mr: float = lerpf(16.0, 4.0, mt)
 		_draw_ellipse_ring(_move_marker["pos"], mr, mr * TerrainData.OBLIQUE_Y, Color(1.0, 0.90, 0.48, (1.0 - mt) * 0.85), 2.4)
+
+	# 1b. Tool slash / scoop / clink watercolor arcs
+	for ta in _tool_arcs:
+		var tt: float = clampf(float(ta["age"]) / float(ta["dur"]), 0.0, 1.0)
+		var ta_a: float = (1.0 - tt) * 0.92
+		var tpos: Vector2 = ta["pos"]
+		var tkind: String = String(ta["kind"])
+		var tflip: float = -1.0 if bool(ta["flip"]) else 1.0
+		var arc_col: Color = Color(1.0, 0.96, 0.82, ta_a) if tkind == "chop" else (Color(1.0, 0.84, 0.42, ta_a) if tkind == "clink" else Color(0.56, 0.95, 0.96, ta_a))
+		var a_start: float = lerpf(-1.6, -0.3, tt) if tkind != "dig" else lerpf(1.4, 2.3, tt)
+		var a_span: float = 1.45 if tkind != "dig" else 1.25
+		var rad_arc: float = 34.0 if tkind != "dig" else 28.0
+		var pts_ta: PackedVector2Array = PackedVector2Array()
+		for si in range(9):
+			var sa: float = a_start + a_span * (float(si) / 8.0)
+			pts_ta.append(tpos + Vector2(cos(sa) * rad_arc * tflip, sin(sa) * rad_arc * 0.78))
+		draw_polyline(pts_ta, Color(arc_col.r, arc_col.g, arc_col.b, ta_a * 0.35), 11.0 * (1.0 - tt * 0.5), true)
+		draw_polyline(pts_ta, arc_col, 4.5 * (1.0 - tt * 0.45), true)
 
 	# 2. Ambient 4-wing butterflies + gentle drifting hibiscus petals (sunny daytime) or luminous fireflies (night)
 	if sim.weather != "Typhoon":
@@ -323,11 +378,40 @@ func _draw() -> void:
 		col.a *= (1.0 - t)
 		draw_circle(p["pos"], float(p["size"]) * (1.0 - t * 0.45), col)
 
-	# 3b. Cozy Frosted-Ivory Speech / Heart Bubbles
+	# 3a. Bouncing physical -> magnetic-to-player loot orbs!
+	var p_orb_y: float = sim.tide_height if sim.in_raft else maxf(TerrainData.sample_height(sim.player_pos.x, sim.player_pos.y), sim.tide_height - 0.45)
+	var p_orb_dst: Vector2 = TerrainData.world_to_25d(sim.player_pos.x, p_orb_y + 1.25, sim.player_pos.y)
+	for orb in _loot_orbs:
+		var oage: float = float(orb["age"])
+		var opos: Vector2
+		var osc: float = 1.0
+		var oa: float = 1.0
+		if oage < 0.42:
+			var pt_o: float = oage / 0.42
+			opos = (orb["start"] as Vector2).lerp(orb["land"], pt_o)
+			opos.y -= sin(pt_o * PI) * 48.0
+		elif oage < 0.50:
+			opos = orb["land"]
+		else:
+			var mt_o: float = clampf((oage - 0.50) / 0.38, 0.0, 1.0)
+			var ease_m: float = mt_o * mt_o
+			opos = (orb["land"] as Vector2).lerp(p_orb_dst, ease_m)
+			osc = lerpf(1.0, 0.45, ease_m)
+			oa = 1.0 - ease_m * 0.45
+		var osz: float = 24.0 * osc
+		draw_circle(opos, osz * 0.62, Color(1.0, 0.94, 0.68, 0.32 * oa))
+		draw_texture_rect(orb["tex"], Rect2(opos - Vector2(osz * 0.5, osz * 0.5), Vector2(osz, osz)), false, Color(1.0, 1.0, 1.0, oa))
+
+	# 3b. Cozy Frosted-Ivory Speech / Heart Bubbles (shift upward when close to [E] prompt)
+	var pr_scr: Vector2 = Vector2.INF
+	if not current_prompt.is_empty() and current_prompt.has("wx"):
+		pr_scr = TerrainData.world_to_25d(float(current_prompt["wx"]), float(current_prompt.get("wy", 1.2)), float(current_prompt["wz"]))
 	for bub in _bubbles:
 		var bt: float = clampf(float(bub["age"]) / float(bub["dur"]), 0.0, 1.0)
 		var ba: float = 1.0 if bt < 0.68 else clampf((1.0 - bt) / 0.32, 0.0, 1.0)
 		var bp2: Vector2 = bub["pos"] + Vector2(0.0, -pow(bt, 0.6) * 34.0)
+		if pr_scr != Vector2.INF and absf(bp2.x - pr_scr.x) < 56.0 and absf(bp2.y - (pr_scr.y - 32.0)) < 48.0:
+			bp2.y -= 24.0
 		var btxt: String = bub["text"]
 		var bw: float = (font.get_string_size(btxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x if font != null else 72.0) + 24.0
 		var brect: Rect2 = Rect2(bp2 - Vector2(bw * 0.5, 15.0), Vector2(bw, 30.0))

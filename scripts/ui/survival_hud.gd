@@ -2784,11 +2784,18 @@ func refresh_handbook() -> void:
 			vb.add_child(nm)
 
 			var meta: Label = Label.new()
-			meta.text = ("%s · %d金 · 已捕 %d" % [stars, int(def.get("price", 0)), cnt]) if caught else ("%s · 未发现" % stars)
+			var rec_w: float = float(sim.seafood_records.get(iid, 0.0))
+			if caught and rec_w > 0.0:
+				meta.text = "%s · %d金 · 已捕%d · 纪录%.1fkg" % [stars, int(def.get("price", 0)), cnt, rec_w]
+			elif caught:
+				meta.text = "%s · %d金 · 已捕 %d" % [stars, int(def.get("price", 0)), cnt]
+			else:
+				meta.text = "%s · 未发现" % stars
 			meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			meta.add_theme_font_override("font", font_num_bold)
 			meta.add_theme_font_size_override("font_size", 11)
-			meta.add_theme_color_override("font_color", Color("#A8731A") if rarity >= 3 else (UITheme.INK_GOOD if caught else UITheme.INK_MUTED))
+			var meta_col: Color = Color("#9B6B16") if (caught and rec_w > 0.0) else (Color("#A8731A") if rarity >= 3 else (UITheme.INK_GOOD if caught else UITheme.INK_MUTED))
+			meta.add_theme_color_override("font_color", meta_col)
 			vb.add_child(meta)
 
 			var tip_l: Label = Label.new()

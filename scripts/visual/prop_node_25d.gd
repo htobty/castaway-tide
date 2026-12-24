@@ -12,6 +12,12 @@ var anim_time: float = 0.0
 var hit_shake: float = 0.0
 var lunge_t: float = 0.0
 var lunge_dir: Vector2 = Vector2.ZERO
+var _smooth_move: float = 0.0
+var _last_facing_left: bool = false
+var _turn_t: float = 0.0
+var _action_pose: String = ""
+var _action_t: float = 0.0
+var _action_flip: bool = false
 var cam: Camera2D = null
 var _last_env_key: int = -1
 var _ever_drawn: bool = false
@@ -27,12 +33,28 @@ func trigger_lunge(dir: Vector2) -> void:
 	lunge_dir = dir.normalized() if dir.length() > 0.01 else Vector2(1.0, 0.0)
 
 
+func trigger_action(pose: String, dir: Vector2) -> void:
+	_action_pose = pose
+	_action_t = 0.26
+	_action_flip = (dir.x < -1.0) if absf(dir.x) > 1.0 else (sim.facing_left if sim != null else false)
+
+
 func _process(delta: float) -> void:
 	anim_time += delta
 	if hit_shake > 0.0:
 		hit_shake = maxf(0.0, hit_shake - delta * 1.4)
 	if lunge_t > 0.0:
 		lunge_t = maxf(0.0, lunge_t - delta)
+	if _action_t > 0.0:
+		_action_t = maxf(0.0, _action_t - delta)
+	if _turn_t > 0.0:
+		_turn_t = maxf(0.0, _turn_t - delta)
+	if category == "player" and sim != null:
+		var target_m: float = 1.0 if sim.is_moving else 0.0
+		_smooth_move = lerpf(_smooth_move, target_m, clampf(delta * 14.0, 0.0, 1.0))
+		if sim.facing_left != _last_facing_left:
+			_last_facing_left = sim.facing_left
+			_turn_t = 0.09
 	if not visible:
 		_skip_count += 1
 		return
@@ -159,6 +181,10 @@ func _draw() -> void:
 			_draw_outpost()
 		"patrol_boat":
 			_draw_patrol_boat()
+		"sand_spout":
+			_draw_sand_spout()
+		"buried_treasure":
+			_draw_buried_treasure()
 
 
 func _draw_resource_node() -> void:
@@ -265,10 +291,26 @@ func _draw_drift() -> void:
 
 func _draw_crab() -> void:
 	var seed_v: float = float(data.get("seed", 0.0))
-	var scuttle: float = sin(anim_time * 14.0 + seed_v) * 0.09
+	var wdist: float = float(data.get("walk_dist", 0.0))
+	var is_g: bool = bool(data.get("golden", false))
+	var fleeing: bool = bool(data.get("fleeing", false))
+	var frame_k: String = "crab_walk_%d" % (int(floor(wdist * 3.8)) % 2)
+	if SpriteLibrary.get_tex(frame_k) == null:
+		frame_k = "beach_crab"
+	var scuttle: float = sin(anim_time * (20.0 if fleeing else 11.0) + seed_v) * (0.12 if fleeing else 0.06)
 	var flip: bool = cos(float(data.get("dir", 0.0))) < 0.0
+	if is_g:
+		var gp: float = 0.65 + 0.35 * sin(anim_time * 5.2 + seed_v)
+		_draw_ring(0.88 + gp * 0.14, Color(1.0, 0.85, 0.25, 0.72 * gp), 2.2)
+		_draw_radial_glow(Vector2(0.0, -0.3 * S), 1.45 * S, Color(1.0, 0.88, 0.32, 0.08 * gp), 10)
 	_draw_soft_shadow(0.56, 0.32, Vector2.ZERO, 0.22)
-	_draw_sprite("beach_crab", 1.18, 0.82, Vector2(0.0, -absf(scuttle) * 14.0), flip, scuttle)
+	var tint_c: Color = Color(1.24, 1.06, 0.56, 1.0) if is_g else Color.WHITE
+	_draw_sprite(frame_k, 1.18, 0.82, Vector2(0.0, -absf(scuttle) * 14.0), flip, scuttle, tint_c)
+	if fleeing:
+		var ex_y: float = -34.0 - absf(sin(anim_time * 12.0)) * 5.0
+		draw_circle(Vector2(0.0, ex_y), 7.5, Color(0.96, 0.94, 0.88, 0.92))
+		draw_rect(Rect2(Vector2(-1.4, ex_y - 4.8), Vector2(2.8, 5.8)), Color("#D94A38"), true)
+		draw_circle(Vector2(0.0, ex_y + 3.2), 1.6, Color("#D94A38"))
 
 
 func _draw_fish() -> void:
@@ -372,18 +414,37 @@ func _draw_patrol_boat() -> void:
 
 
 func _draw_cat() -> void:
-	var napping: bool = bool(sim.cat_state.get("napping", false))
-	var following: bool = String(sim.cat_state.get("mood", "")) == "跟着你"
-	var flip: bool = cos(float(sim.cat_state.get("dir", 0.0))) < 0.0
-	var breathe: float = sin(anim_time * 2.6) * 0.025
-	var bob: float = -absf(sin(anim_time * 11.0)) * 5.0 if following else sin(anim_time * 2.6) * 1.4
-	var tilt: float = sin(anim_time * 11.0) * 0.075 if following else breathe * 0.6
-	_draw_soft_shadow(0.76, 0.42, Vector2.ZERO, 0.25)
-	_draw_sprite("island_cat", 1.78, 0.90, Vector2(0.0, bob), flip, tilt)
-	if napping:
+	var st: String = String(sim.cat_state.get("state", "sleep" if bool(sim.cat_state.get("napping", false)) else "sit"))
+	var moving: bool = bool(sim.cat_state.get("is_moving", false))
+	var f_left: bool = bool(sim.cat_state.get("facing_left", cos(float(sim.cat_state.get("dir", 0.0))) < 0.0))
+	var wdist: float = float(sim.cat_state.get("walk_dist", 0.0))
+	if st == "sleep":
+		_draw_soft_shadow(0.86, 0.44, Vector2.ZERO, 0.24)
+		var br_s: float = sin(anim_time * 2.2) * 0.025
+		_draw_sprite("cat_sleep", 1.18, 0.88, Vector2.ZERO, f_left, 0.0, Color.WHITE, Vector2(1.0 + br_s * 0.5, 1.0 - br_s * 0.5))
 		var zp: float = fmod(anim_time * 0.65, 1.0)
-		draw_circle(Vector2(10.0 + zp * 10.0, -34.0 - zp * 16.0), 2.5, Color(1.0, 0.96, 0.84, (1.0 - zp) * 0.72))
-		draw_circle(Vector2(16.0 + zp * 12.0, -42.0 - zp * 20.0), 1.8, Color(1.0, 0.96, 0.84, (1.0 - zp) * 0.55))
+		draw_circle(Vector2(10.0 + zp * 10.0, -28.0 - zp * 16.0), 2.5, Color(1.0, 0.96, 0.84, (1.0 - zp) * 0.72))
+		draw_circle(Vector2(16.0 + zp * 12.0, -36.0 - zp * 20.0), 1.8, Color(1.0, 0.96, 0.84, (1.0 - zp) * 0.55))
+	elif moving:
+		var cw_idx: int = int(floor(wdist * (2.9 if st == "trot" else 2.2))) % 4
+		var cw_key: String = "cat_walk_%d" % cw_idx
+		if SpriteLibrary.get_tex(cw_key) == null:
+			cw_key = "island_cat"
+		var bob_w: float = absf(sin(wdist * PI * (1.45 if st == "trot" else 1.1))) * (3.2 if st == "trot" else 2.0)
+		var tilt_w: float = sin(wdist * PI * 1.1) * 0.032
+		_draw_soft_shadow(0.82, 0.42, Vector2.ZERO, 0.24)
+		# cat_walk_0..3 face RIGHT natively -> flip_x = f_left
+		_draw_sprite(cw_key, 1.48, 0.92, Vector2(0.0, -bob_w), f_left, tilt_w)
+	else:
+		var breathe: float = sin(anim_time * 2.6) * 0.022
+		_draw_soft_shadow(0.76, 0.42, Vector2.ZERO, 0.25)
+		# island_cat faces LEFT natively -> flip_x = not f_left
+		_draw_sprite("island_cat", 1.78, 0.90, Vector2.ZERO, not f_left, 0.0, Color.WHITE, Vector2(1.0 - breathe * 0.5, 1.0 + breathe))
+		if st == "point_treasure":
+			var ex_c: float = -54.0 - absf(sin(anim_time * 8.0)) * 5.0
+			draw_circle(Vector2(0.0, ex_c), 8.5, Color(1.0, 0.96, 0.84, 0.95))
+			draw_rect(Rect2(Vector2(-1.6, ex_c - 5.2), Vector2(3.2, 6.4)), Color("#D89A24"), true)
+			draw_circle(Vector2(0.0, ex_c + 3.6), 1.8, Color("#D89A24"))
 
 
 func _draw_echo() -> void:
@@ -476,9 +537,52 @@ func _draw_crew_npc() -> void:
 	var seed_v: float = float(data.get("seed", 0.0))
 	var bob: float = absf(sin(anim_time * 3.4 + seed_v)) * 3.0
 	var flip: bool = bool(data.get("flip", false))
+	if data.has("x") and data.has("z"):
+		var np: Vector2 = Vector2(float(data["x"]), float(data["z"]))
+		if sim.player_pos.distance_to(np) < 8.0:
+			flip = sim.player_pos.x < np.x
 	_draw_soft_shadow(0.75, 0.42, Vector2.ZERO, 0.26)
 	_draw_ring(0.95, Color(0.32, 0.72, 0.74, 0.34), 1.6)
 	_draw_sprite(sp, 2.85, 0.94, Vector2(0.0, -bob), flip, sin(anim_time * 2.1 + seed_v) * 0.025)
+
+
+func _draw_sand_spout() -> void:
+	var seed_v: float = float(data.get("seed", 0.0))
+	var pulse: float = fmod(anim_time * 1.15 + seed_v, 1.0)
+	var hole_pts: PackedVector2Array = PackedVector2Array()
+	for i in range(16):
+		var a: float = (float(i) / 16.0) * TAU
+		hole_pts.append(Vector2(cos(a) * 14.0, sin(a) * 7.8))
+	draw_colored_polygon(hole_pts, Color(0.38, 0.30, 0.20, 0.56))
+	_draw_ring(0.65 + pulse * 0.78, Color(0.76, 0.98, 1.0, (1.0 - pulse) * 0.78), 2.2)
+	var jet_h: float = 18.0 + absf(sin(anim_time * 4.2 + seed_v)) * 22.0
+	for k in range(5):
+		var kp: float = fmod(anim_time * 1.85 + seed_v + float(k) * 0.20, 1.0)
+		var kx: float = sin(anim_time * 3.0 + float(k) * 2.1) * (2.0 + kp * 10.0)
+		var ky: float = -kp * jet_h
+		draw_circle(Vector2(kx, ky), 2.4 + (1.0 - kp) * 2.6, Color(0.90, 0.99, 1.0, (1.0 - kp) * 0.88))
+
+
+func _draw_buried_treasure() -> void:
+	var gp: float = 0.60 + 0.40 * sin(anim_time * 4.2)
+	_draw_ring(1.05 + sin(anim_time * 3.0) * 0.14, Color(1.0, 0.86, 0.34, 0.76 * gp), 2.4)
+	_draw_radial_glow(Vector2(0.0, -4.0), 1.9 * S, Color(1.0, 0.88, 0.38, 0.085 * gp), 12)
+	# Warm sandy mound
+	var mpts: PackedVector2Array = PackedVector2Array()
+	for i in range(18):
+		var a: float = (float(i) / 18.0) * TAU
+		mpts.append(Vector2(cos(a) * 24.0, sin(a) * 11.5))
+	draw_colored_polygon(mpts, Color(0.86, 0.73, 0.46, 0.72))
+	# Crisp golden X mark
+	draw_line(Vector2(-12.0, -6.5), Vector2(12.0, 6.5), Color("#8B5A12"), 5.6, true)
+	draw_line(Vector2(12.0, -6.5), Vector2(-12.0, 6.5), Color("#8B5A12"), 5.6, true)
+	draw_line(Vector2(-12.0, -6.5), Vector2(12.0, 6.5), Color("#FFE168"), 3.2, true)
+	draw_line(Vector2(12.0, -6.5), Vector2(-12.0, 6.5), Color("#FFE168"), 3.2, true)
+	for s_i in range(4):
+		var sp: float = fmod(anim_time * 0.85 + float(s_i) * 0.25, 1.0)
+		var sx: float = cos(float(s_i) * 1.57 + anim_time * 1.2) * 18.0
+		var sy: float = -6.0 - sp * 34.0
+		draw_circle(Vector2(sx, sy), 2.2 + (1.0 - sp) * 2.0, Color(1.0, 0.94, 0.62, (1.0 - sp) * 0.92))
 
 
 func _draw_outpost() -> void:
@@ -719,26 +823,53 @@ func _draw_player() -> void:
 	var lunge_phase: float = sin((lunge_t / 0.22) * PI) if lunge_t > 0.0 else 0.0
 	var lunge_off: Vector2 = lunge_dir * lunge_phase * 16.0
 	var tex_name: String = base_key
+	var draw_flip: bool = sim.facing_left
 	var bob: float = 0.0
 	var walk_tilt: float = 0.0
 	var scale_xy: Vector2 = Vector2.ONE
 	var shadow_s: float = 1.0
-	if sim.is_moving:
-		var stride_phase: float = sim.walk_dist * 1.45
-		var frame_idx: int = int(floor(stride_phase)) % 4
-		var walk_key: String = "%s_walk_%d" % [base_key, frame_idx]
-		tex_name = walk_key if SpriteLibrary.get_tex(walk_key) != null else base_key
+
+	if _action_t > 0.0 and not _action_pose.is_empty():
+		var act_key: String = "player_action_%s" % _action_pose
+		if SpriteLibrary.get_tex(act_key) != null:
+			tex_name = act_key
+		draw_flip = _action_flip
+		var a_ph: float = sin((_action_t / 0.26) * PI)
+		walk_tilt = (-0.10 if _action_flip else 0.10) * a_ph
+		scale_xy = Vector2(1.0 + a_ph * 0.09, 1.0 - a_ph * 0.07)
+	elif sim.is_moving:
+		var stride_phase: float = sim.walk_dist * 1.55
 		var step_sin: float = absf(sin(stride_phase * PI * 0.5))
-		bob = step_sin * (0.24 if sim.is_sprinting else 0.16) * S
-		var sq: float = 1.0 + (step_sin - 0.5) * (0.09 if sim.is_sprinting else 0.055)
+		if sim.facing_dir == "up":
+			var up_idx: int = int(floor(stride_phase)) % 2
+			var up_key: String = "%s_up_%d" % [base_key, up_idx]
+			tex_name = up_key if SpriteLibrary.get_tex(up_key) != null else base_key
+			draw_flip = false
+			walk_tilt = sin(stride_phase * PI) * 0.035
+		elif sim.is_sprinting:
+			var run_step: int = int(floor(stride_phase * 1.25)) % 4
+			var run_key: String = ("%s_run_0" % base_key) if (run_step % 2 == 0) else ("%s_walk_%d" % [base_key, run_step])
+			tex_name = run_key if SpriteLibrary.get_tex(run_key) != null else base_key
+			walk_tilt = (-0.085 if sim.facing_left else 0.085) + sin(stride_phase * PI) * 0.04
+		else:
+			var frame_idx: int = int(floor(stride_phase)) % 4
+			var walk_key: String = "%s_walk_%d" % [base_key, frame_idx]
+			tex_name = walk_key if SpriteLibrary.get_tex(walk_key) != null else base_key
+			walk_tilt = (-0.06 if sim.facing_left else 0.06) + sin(stride_phase * PI) * 0.03
+		bob = step_sin * (0.24 if sim.is_sprinting else 0.14) * S * _smooth_move
+		var sq: float = 1.0 + (step_sin - 0.5) * (0.085 if sim.is_sprinting else 0.048) * _smooth_move
 		scale_xy = Vector2(2.0 - sq, sq)
-		walk_tilt = (-0.075 if sim.facing_left else 0.075) * (1.3 if sim.is_sprinting else 1.0) + sin(stride_phase * PI) * 0.035
-		shadow_s = 1.0 - step_sin * 0.16
+		shadow_s = 1.0 - step_sin * 0.16 * _smooth_move
 	else:
 		var br: float = sin(anim_time * 2.4) * 0.018
 		bob = 0.0
 		scale_xy = Vector2(1.0 - br * 0.5, 1.0 + br)
-	if lunge_phase > 0.0:
+
+	if _turn_t > 0.0:
+		var ts: float = sin((_turn_t / 0.09) * PI)
+		scale_xy.x *= (1.0 - ts * 0.24)
+		scale_xy.y *= (1.0 + ts * 0.05)
+	if lunge_phase > 0.0 and _action_t <= 0.0:
 		scale_xy *= Vector2(1.0 + lunge_phase * 0.08, 1.0 - lunge_phase * 0.08)
 		walk_tilt += (-0.12 if lunge_dir.x < 0.0 else 0.12) * lunge_phase
 
@@ -755,14 +886,18 @@ func _draw_player() -> void:
 		_draw_soft_shadow(0.42, 0.25, w_base, 0.26)
 		_draw_sprite("wilson", 1.15, 0.88, w_base + Vector2(0.0, -w_hop), sim.facing_left)
 
-	_draw_sprite(tex_name, draw_h, 0.94, Vector2(0.0, -bob) + lunge_off, sim.facing_left, walk_tilt, Color.WHITE, scale_xy)
+	_draw_sprite(tex_name, draw_h, 0.94, Vector2(0.0, -bob) + lunge_off, draw_flip, walk_tilt, Color.WHITE, scale_xy)
 
 
 func _draw_seagull() -> void:
 	var alt: float = 115.0 + sin(anim_time * 3.1) * 12.0
-	var bank: float = sin(anim_time * 4.5) * 0.10
+	var bank: float = sin(anim_time * 4.5) * 0.08
+	var flip: bool = bool(data.get("flip", false))
+	var wing_key: String = "seagull" if (sin(anim_time * 5.2) >= 0.0) else "seagull_wings_down"
+	if SpriteLibrary.get_tex(wing_key) == null:
+		wing_key = "seagull"
 	_draw_soft_shadow(0.70, 0.35, Vector2.ZERO, 0.16)
-	_draw_sprite("seagull", 1.85, 0.50, Vector2(0.0, -alt), false, bank)
+	_draw_sprite(wing_key, 1.85, 0.50, Vector2.ZERO + Vector2(0.0, -alt), flip, bank)
 
 
 func _draw_decor() -> void:

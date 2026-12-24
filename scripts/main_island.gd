@@ -21,6 +21,8 @@ var _forage_props: Dictionary = {}
 var _fishing_props: Dictionary = {}
 var _crew_props: Dictionary = {}
 var _outpost_props: Dictionary = {}
+var _spout_props: Dictionary = {}
+var _treasure_prop: WorldPropNode
 var _merchant_prop: WorldPropNode
 var _patrol_prop: WorldPropNode
 var _player_prop: WorldPropNode
@@ -110,7 +112,10 @@ func _ready() -> void:
 	_event_prop.visible = false
 	_player_prop = _make_prop("player", {})
 	_cat_prop = _make_prop("cat", sim.cat_state)
-	_seagull_prop = _make_prop("seagull", {})
+	_treasure_prop = _make_prop("buried_treasure", {})
+	_treasure_prop.z_index = -1
+	_treasure_prop.visible = false
+	_seagull_prop = _make_prop("seagull", {"flip": false})
 	_seagull_prop.z_index = 20
 	_ghost_prop = _make_prop("building", {"id": -1, "type": build_type, "is_lit": true})
 	_ghost_prop.is_ghost = true
@@ -471,6 +476,18 @@ func _spawn_ground_decor() -> void:
 
 
 func _add_decor_prop(kind: String, wx: float, wz: float, sc: float, s_idx: int) -> void:
+	var p2: Vector2 = Vector2(wx, wz)
+	if p2.distance_to(TerrainData.PLAYER_SPAWN) < 1.65:
+		return
+	for n in sim.nodes:
+		if p2.distance_to(Vector2(float(n["x"]), float(n["z"]))) < 1.65:
+			return
+	for e in sim.tide_echoes:
+		if p2.distance_to(Vector2(float(e["x"]), float(e["z"]))) < 1.65:
+			return
+	for fs in sim.forage_spots:
+		if p2.distance_to(Vector2(float(fs["x"]), float(fs["z"]))) < 1.65:
+			return
 	var wy: float = TerrainData.sample_height(wx, wz)
 	var p: WorldPropNode = _make_prop("decor", {"kind": kind, "scale": sc, "flip": (s_idx % 2 == 1), "seed": float(s_idx) * 0.9})
 	p.position = TerrainData.world_to_25d(wx, wy, wz)
@@ -499,6 +516,8 @@ func _rebuild_entity_caches() -> void:
 		p.queue_free()
 	for p in _outpost_props.values():
 		p.queue_free()
+	for p in _spout_props.values():
+		p.queue_free()
 	_node_props.clear()
 	_drift_props.clear()
 	_building_props.clear()
@@ -509,6 +528,7 @@ func _rebuild_entity_caches() -> void:
 	_fishing_props.clear()
 	_crew_props.clear()
 	_outpost_props.clear()
+	_spout_props.clear()
 	_sync_all_entities()
 
 
@@ -551,9 +571,18 @@ func _drain_fx_events() -> void:
 		fx_layer.spawn_burst(kind, wx, wz)
 		if amt != 0:
 			fx_layer.spawn_loot_popup(wx, wz, item_id, amt, amt < 0)
+			if amt > 0 and not item_id.is_empty():
+				for _oi in range(mini(amt, 3)):
+					fx_layer.spawn_loot_orb(wx, wz, item_id)
 		var d2: Vector2 = TerrainData.world_to_25d(wx, 0.0, wz) - TerrainData.world_to_25d(sim.player_pos.x, 0.0, sim.player_pos.y)
 		if d2.length() > 2.0 and not sim.in_raft:
 			_player_prop.trigger_lunge(d2)
+			if kind in ["chop", "clink"]:
+				_player_prop.trigger_action("chop", d2)
+				fx_layer.spawn_tool_arc(wx, wz, kind)
+			elif kind in ["splash", "crit"]:
+				_player_prop.trigger_action("dig", d2)
+				fx_layer.spawn_tool_arc(wx, wz, "dig")
 		for p in _node_props.values():
 			if absf(float(p.data.get("x", -999.0)) - wx) < 0.8 and absf(float(p.data.get("z", -999.0)) - wz) < 0.8:
 				p.trigger_shake(0.32)
@@ -831,6 +860,11 @@ func _has_interactable_near(xz: Vector2) -> bool:
 			var cp: Vector2 = IslandSimulation.CREW_CAMP_SPOTS[ci % IslandSimulation.CREW_CAMP_SPOTS.size()]
 			if xz.distance_to(cp) <= 2.6:
 				return true
+	if not sim.buried_treasure.is_empty() and xz.distance_to(Vector2(float(sim.buried_treasure["x"]), float(sim.buried_treasure["z"]))) <= 2.8:
+		return true
+	for sp in sim.sand_spouts:
+		if xz.distance_to(Vector2(float(sp["x"]), float(sp["z"]))) <= 2.6:
+			return true
 	for fs in sim.forage_spots:
 		if sim.is_forage_spot_exposed(fs) and xz.distance_to(Vector2(float(fs["x"]), float(fs["z"]))) <= 2.6:
 			return true
@@ -941,6 +975,15 @@ func _process(delta: float) -> void:
 	fx_layer.objective_target = sim.get_objective_target() if (hud_clean and not hud.is_any_modal_open()) else {}
 	fx_layer.build_mode = build_mode
 	fx_layer.demolish_mode = demolish_mode
+	if hud_clean and not build_mode and not demolish_mode and not hud.is_any_modal_open() and not hud.is_point_over_hud(hud.get_global_mouse_position()):
+		var h_xz: Vector2 = TerrainData.screen_world_to_xz_elevated(get_global_mouse_position())
+		if _has_interactable_near(h_xz):
+			var hy_h: float = maxf(TerrainData.sample_height(h_xz.x, h_xz.y), sim.tide_height)
+			fx_layer.hover_pos = TerrainData.world_to_25d(h_xz.x, hy_h, h_xz.y)
+		else:
+			fx_layer.hover_pos = Vector2.INF
+	else:
+		fx_layer.hover_pos = Vector2.INF
 	if demolish_mode and not hud.is_any_modal_open() and not hud.is_title_visible():
 		var hover_xz: Vector2 = TerrainData.screen_world_to_xz_elevated(get_global_mouse_position())
 		var tb: Dictionary = sim.find_building_at(hover_xz, 3.0)
@@ -1217,13 +1260,15 @@ func _sync_all_entities() -> void:
 		if not bool(sim.crew_members.get(cid, false)):
 			continue
 		alive_crew[cid] = true
+		var cp: Vector2 = IslandSimulation.CREW_CAMP_SPOTS[ci % IslandSimulation.CREW_CAMP_SPOTS.size()]
 		var cprop: WorldPropNode
 		if not _crew_props.has(cid):
-			cprop = _make_prop("crew_npc", {"id": cid, "sprite": cdef["sprite"], "seed": float(ci) * 1.7, "flip": ci % 2 == 1})
+			cprop = _make_prop("crew_npc", {"id": cid, "sprite": cdef["sprite"], "seed": float(ci) * 1.7, "flip": ci % 2 == 1, "x": cp.x, "z": cp.y})
 			_crew_props[cid] = cprop
 		else:
 			cprop = _crew_props[cid]
-		var cp: Vector2 = IslandSimulation.CREW_CAMP_SPOTS[ci % IslandSimulation.CREW_CAMP_SPOTS.size()]
+			cprop.data["x"] = cp.x
+			cprop.data["z"] = cp.y
 		var ckey: String = "crew:" + cid
 		if not _static_y_cache.has(ckey):
 			_static_y_cache[ckey] = TerrainData.sample_height(cp.x, cp.y)
@@ -1251,7 +1296,40 @@ func _sync_all_entities() -> void:
 		var oy: float = maxf(float(_static_y_cache[okey]), sim.tide_height)
 		oprop.position = TerrainData.world_to_25d(ox, oy, oz)
 
+	# Sync dynamic bubbling beach sand-spouts & cat-sniffed buried treasure
+	var alive_sp: Dictionary = {}
+	for sp in sim.sand_spouts:
+		var spid: int = int(sp["id"])
+		alive_sp[spid] = true
+		var sprop: WorldPropNode
+		if not _spout_props.has(spid):
+			sprop = _make_prop("sand_spout", sp)
+			sprop.z_index = -1
+			_spout_props[spid] = sprop
+		else:
+			sprop = _spout_props[spid]
+			sprop.data = sp
+		var spy: float = TerrainData.sample_height(float(sp["x"]), float(sp["z"]))
+		sprop.visible = spy >= sim.tide_height - 0.12
+		sprop.position = TerrainData.world_to_25d(float(sp["x"]), maxf(spy, sim.tide_height), float(sp["z"]))
+	for spid in _spout_props.keys():
+		if not alive_sp.has(spid):
+			_spout_props[spid].queue_free()
+			_spout_props.erase(spid)
+
+	if _treasure_prop != null:
+		if not sim.buried_treasure.is_empty():
+			var btx: float = float(sim.buried_treasure["x"])
+			var btz: float = float(sim.buried_treasure["z"])
+			var bty: float = TerrainData.sample_height(btx, btz)
+			_treasure_prop.data = sim.buried_treasure
+			_treasure_prop.visible = true
+			_treasure_prop.position = TerrainData.world_to_25d(btx, maxf(bty, sim.tide_height), btz)
+		else:
+			_treasure_prop.visible = false
+
 	var sg_ang: float = _anim_time * 0.42
+	_seagull_prop.data["flip"] = (-sin(sg_ang) > 0.0)
 	_seagull_prop.position = TerrainData.world_to_25d(cos(sg_ang) * 26.0, 0.2, sin(sg_ang) * 26.0)
 
 

@@ -21,7 +21,7 @@ static func serialize_sim(sim: IslandSimulation) -> Dictionary:
 	var dt: Dictionary = Time.get_datetime_dict_from_system()
 	var saved_at: String = "%02d-%02d %02d:%02d" % [int(dt.get("month", 1)), int(dt.get("day", 1)), int(dt.get("hour", 0)), int(dt.get("minute", 0))]
 	return {
-		"version": 11,
+		"version": 12,
 		"saved_at": saved_at,
 		"day": sim.day,
 		"hour": sim.hour,
@@ -42,6 +42,8 @@ static func serialize_sim(sim: IslandSimulation) -> Dictionary:
 		"boat_tier": sim.boat_tier,
 		"unlocked_sectors": sim.unlocked_sectors.duplicate(true),
 		"seafood_caught": sim.seafood_caught.duplicate(true),
+		"seafood_records": sim.seafood_records.duplicate(true),
+		"buried_treasure": sim.buried_treasure.duplicate(true),
 		"market_hot_items": sim.market_hot_items.duplicate(true),
 		"active_buffs": sim.active_buffs.duplicate(true),
 		"merchant_last_day": sim.merchant_last_day,
@@ -60,6 +62,7 @@ static func serialize_sim(sim: IslandSimulation) -> Dictionary:
 		"completed_expeditions": sim.completed_expeditions,
 		"player_pos": [sim.player_pos.x, sim.player_pos.y],
 		"facing_left": sim.facing_left,
+		"facing_dir": sim.facing_dir,
 		"in_raft": sim.in_raft,
 		"raft_id": sim.raft_id,
 		"lighthouse_repaired": sim.lighthouse_repaired,
@@ -112,6 +115,16 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 		sim.tide_echoes = StoryManager.build_initial_echoes()
 	if data.has("cat_state") and typeof(data["cat_state"]) == TYPE_DICTIONARY:
 		sim.cat_state = data["cat_state"].duplicate(true)
+		if not sim.cat_state.has("state"):
+			sim.cat_state["state"] = "sleep" if bool(sim.cat_state.get("napping", false)) else "sit"
+		if not sim.cat_state.has("is_moving"):
+			sim.cat_state["is_moving"] = false
+		if not sim.cat_state.has("walk_dist"):
+			sim.cat_state["walk_dist"] = 0.0
+		if not sim.cat_state.has("facing_left"):
+			sim.cat_state["facing_left"] = cos(float(sim.cat_state.get("dir", 0.0))) < 0.0
+		if not sim.cat_state.has("sniff_cd"):
+			sim.cat_state["sniff_cd"] = 28.0
 	sim.star_tide_unlocked = bool(data.get("star_tide_unlocked", false))
 	if data.has("visited_biomes") and typeof(data["visited_biomes"]) == TYPE_DICTIONARY:
 		sim.visited_biomes = data["visited_biomes"].duplicate(true)
@@ -135,6 +148,16 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 			sim.seafood_caught[String(sk)] = int(data["seafood_caught"][sk])
 	else:
 		sim.seafood_caught = {}
+	if data.has("seafood_records") and typeof(data["seafood_records"]) == TYPE_DICTIONARY:
+		sim.seafood_records = {}
+		for rk in data["seafood_records"].keys():
+			sim.seafood_records[String(rk)] = float(data["seafood_records"][rk])
+	else:
+		sim.seafood_records = {}
+	if data.has("buried_treasure") and typeof(data["buried_treasure"]) == TYPE_DICTIONARY:
+		sim.buried_treasure = data["buried_treasure"].duplicate(true)
+	else:
+		sim.buried_treasure = {}
 	if data.has("market_hot_items") and typeof(data["market_hot_items"]) == TYPE_ARRAY:
 		sim.market_hot_items = data["market_hot_items"].duplicate(true)
 	else:
@@ -202,6 +225,7 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 	if pp.size() >= 2:
 		sim.player_pos = Vector2(float(pp[0]), float(pp[1]))
 	sim.facing_left = bool(data.get("facing_left", false))
+	sim.facing_dir = String(data.get("facing_dir", "side"))
 	sim.is_moving = false
 	sim.is_sprinting = false
 	sim.in_raft = bool(data.get("in_raft", false))
@@ -279,6 +303,9 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 			"dir": float(c["dir"]), "move_t": float(c["move_t"]),
 			"alive": bool(c["alive"]), "respawn_h": float(c.get("respawn_h", 0.0)),
 			"seed": float(c.get("seed", 0.0)),
+			"golden": bool(c.get("golden", false)),
+			"fleeing": bool(c.get("fleeing", false)),
+			"walk_dist": float(c.get("walk_dist", 0.0)),
 		})
 
 	sim.fish_schools.clear()

@@ -52,6 +52,7 @@ var unlocked_sectors: Dictionary = {"home_bay": true}
 var forage_spots: Array = []
 var fishing_spots: Array = []
 var seafood_caught: Dictionary = {}
+var seafood_records: Dictionary = {}
 var market_hot_items: Array = []
 var active_buffs: Dictionary = {}
 var merchant_last_day: int = 1
@@ -86,6 +87,7 @@ var vitals: Dictionary = {}
 var inventory: Dictionary = {}
 var player_pos: Vector2 = TerrainData.PLAYER_SPAWN
 var facing_left: bool = false
+var facing_dir: String = "side" # side | up
 var is_sprinting: bool = false
 var is_moving: bool = false
 var walk_dist: float = 0.0
@@ -96,12 +98,15 @@ var drift_items: Array = []
 var buildings: Array = []
 var crabs: Array = []
 var fish_schools: Array = []
+var sand_spouts: Array = []
+var buried_treasure: Dictionary = {}
 var fx_events: Array = []
 var event_log: Array = []
 var handbook: Array = []
 
 var _next_id: int = 1
 var _drift_timer: float = 0.0
+var _spout_timer: float = 14.0
 var _last_tide_was_high: bool = false
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -179,6 +184,7 @@ func init_new_game() -> void:
 		"x": 16.5, "z": -16.0, "home_x": 16.5, "home_z": -16.0,
 		"dir": 0.4, "move_t": 2.0, "affinity": 1, "pet_cd": 0.0,
 		"mood": "晒太阳", "napping": false,
+		"state": "sit", "is_moving": false, "walk_dist": 0.0, "facing_left": false, "sniff_cd": 28.0,
 	}
 	star_tide_unlocked = false
 	visited_biomes = {"Beach": true}
@@ -194,6 +200,11 @@ func init_new_game() -> void:
 	forage_spots = []
 	fishing_spots = []
 	seafood_caught = {}
+	seafood_records = {}
+	sand_spouts = []
+	buried_treasure = {}
+	_spout_timer = 14.0
+	facing_dir = "side"
 	market_hot_items = []
 	active_buffs = {}
 	merchant_last_day = 1
@@ -293,7 +304,7 @@ func _populate_world() -> void:
 	_add_nodes("BerryBush", [[2, 6], [-6, -8], [10, -12], [4, 12], [-14, -10], [16, 6]], 2)
 	_add_nodes("HerbTuft", [[-2, -6], [6, 10], [-10, 2], [12, -16], [-16, 6], [0, -2]], 2)
 	_add_nodes("TideClamRock", [[33, 6], [34, -6], [32, -11], [-29, 16], [10, -33], [-10, -33], [32, 12], [-32, -8]], 2)
-	_add_nodes("ShipwreckCrate", [[70, 3], [73, -2], [68, -4], [75, 3], [30, 2]], 2)
+	_add_nodes("ShipwreckCrate", [[70, 3], [73, -2], [68, -4], [75, 3], [32.5, 4.5]], 2)
 
 	# North Lighthouse Atoll resources
 	_add_nodes("FlintBoulder", [[-28, 72], [-15, 71]], 3)
@@ -314,14 +325,15 @@ func _populate_world() -> void:
 	_add_nodes("TideClamRock", [[-58, -28]], 2)
 
 	_add_drift("PlasticBottle", "PlasticBottle", 1, 20.5, -16.2, true, 0.4)
-	_add_drift("Driftwood", "Plank", 2, 14.2, -21.5, true, 1.9)
+	_add_drift("Driftwood", "Plank", 2, 16.8, -23.2, true, 1.9)
 	_add_drift("VineBundle", "Vine", 3, -20.0, -22.0, true, 3.1)
 	_add_drift("ScrapCrate", "ScrapMetal", 1, 24.0, 18.0, true, 4.5)
 	_add_drift("PlasticBottle", "PlasticBottle", 1, 31.0, -8.0, true, 2.2)
 
-	# Living beach crabs scuttling along wet beaches & outer islands
-	var crab_homes: Array = [[26.5, -12.5], [29.0, 3.5], [17.0, -25.0], [50.0, 1.5], [64.0, -5.0], [-20.0, 62.5], [26.0, -61.5], [-60.0, -24.0]]
-	for ch in crab_homes:
+	# Living beach crabs scuttling along wet beaches & outer islands (25% rare Golden Crabs!)
+	var crab_homes: Array = [[26.5, -12.5], [29.0, 3.5], [22.8, -23.5], [50.0, 1.5], [64.0, -5.0], [-20.0, 62.5], [26.0, -61.5], [-60.0, -24.0]]
+	for ci_idx in range(crab_homes.size()):
+		var ch: Array = crab_homes[ci_idx]
 		crabs.append({
 			"id": _next_id,
 			"x": float(ch[0]),
@@ -333,8 +345,21 @@ func _populate_world() -> void:
 			"alive": true,
 			"respawn_h": 0.0,
 			"seed": float(_next_id) * 1.37,
+			"golden": (ci_idx % 4 == 1),
+			"fleeing": false,
+			"walk_dist": 0.0,
 		})
 		_next_id += 1
+
+	# Starter bubbling beach sand-spout so players spot interactive foraging action immediately
+	sand_spouts.append({
+		"id": _next_id,
+		"x": 24.2,
+		"z": -20.5,
+		"ttl": 65.0,
+		"seed": 1.1,
+	})
+	_next_id += 1
 
 	# Shimmering lagoon fish schools strictly in turquoise shallows (spearable with StoneSpear / IronHarpoon)
 	var fish_homes: Array = [[38.5, -13.0], [39.5, 9.0], [21.0, -33.5], [47.0, -9.5], [64.0, 13.5], [-10.0, 62.0], [38.0, -71.0]]
@@ -715,9 +740,41 @@ func get_buff_hours(bid: String) -> float:
 	return maxf(0.0, float(active_buffs.get(bid, 0.0)))
 
 
+const SEAFOOD_BASE_WEIGHT_KG: Dictionary = {
+	"Clam": 0.4,
+	"RazorClam": 0.5,
+	"RawFish": 1.2,
+	"BlueCrab": 0.9,
+	"SeaBream": 1.8,
+	"SeaUrchin": 0.6,
+	"LuminousSquid": 1.5,
+	"PearlOyster": 0.7,
+	"GoldenTuna": 14.0,
+}
+
+
 func _record_seafood(item_id: String, amt: int) -> void:
 	if item_id in ItemDatabase.SEAFOOD_CODEX_IDS:
 		seafood_caught[item_id] = int(seafood_caught.get(item_id, 0)) + amt
+
+
+func _record_seafood_catch(item_id: String, amt: int, quality: int = 0) -> Dictionary:
+	_record_seafood(item_id, amt)
+	if not (item_id in ItemDatabase.SEAFOOD_CODEX_IDS):
+		return {"weight": 0.0, "is_record": false, "star_bonus": 0}
+	var base_w: float = float(SEAFOOD_BASE_WEIGHT_KG.get(item_id, 1.0))
+	var q_mult: float = 1.32 if quality >= 2 else (1.14 if quality == 1 else 1.0)
+	var w_kg: float = snappedf(base_w * q_mult * _rng.randf_range(0.88, 1.38), 0.1)
+	var prev_w: float = float(seafood_records.get(item_id, 0.0))
+	var is_rec: bool = w_kg > prev_w
+	if is_rec:
+		seafood_records[item_id] = w_kg
+	var star_bonus: int = 0
+	if quality >= 2:
+		var base_p: int = int(ItemDatabase.get_item(item_id).get("price", 10))
+		star_bonus = maxi(2, int(round(float(base_p) * 0.40)))
+		gold += star_bonus
+	return {"weight": w_kg, "is_record": is_rec, "star_bonus": star_bonus}
 
 
 func is_forage_spot_exposed(spot: Dictionary) -> bool:
@@ -795,15 +852,16 @@ func forage_spot(spot_id: int, quality: int = 0) -> Dictionary:
 				else:
 					caught_id = "Clam"
 		add_item(caught_id, amt)
-		_record_seafood(caught_id, amt)
+		var rec: Dictionary = _record_seafood_catch(caught_id, amt, quality)
+		var total_bonus_g: int = streak_gold + int(rec["star_bonus"])
 		stats["harvested"] = int(stats["harvested"]) + amt
 		vitals["san"] = clampf(float(vitals["san"]) + (6.0 if quality >= 2 else 4.0), 0.0, 100.0)
 		var cname: String = ItemDatabase.get_item(caught_id).get("name", caught_id)
 		var msg: String = "赶海大丰收：%s ×%d！" % [cname, amt]
 		if quality >= 2:
 			emit_fx("crit", sx, sz, caught_id, amt, "crit", forage_streak)
-			if streak_gold > 0:
-				msg = "★ 完美连击 ×%d！%s ×%d (+%d金)" % [forage_streak, cname, amt, streak_gold]
+			if total_bonus_g > 0:
+				msg = "★ 完美连击 ×%d！%s ×%d (+%d金)" % [maxi(1, forage_streak), cname, amt, total_bonus_g]
 			else:
 				msg = "★ 完美一铲！%s ×%d！" % [cname, amt]
 		elif quality == 1:
@@ -811,8 +869,10 @@ func forage_spot(spot_id: int, quality: int = 0) -> Dictionary:
 			msg = "精准赶海：%s ×%d！" % [cname, amt]
 		else:
 			emit_fx("splash", sx, sz, caught_id, amt, "pickup")
+		if bool(rec["is_record"]):
+			msg += " · 新纪录 %.1fkg！" % float(rec["weight"])
 		log_event(msg, false, true)
-		return {"ok": true, "item": caught_id, "amt": amt, "quality": quality, "streak": forage_streak, "bonus_gold": streak_gold, "msg": msg}
+		return {"ok": true, "item": caught_id, "amt": amt, "quality": quality, "streak": forage_streak, "bonus_gold": total_bonus_g, "weight": float(rec["weight"]), "is_record": bool(rec["is_record"]), "msg": msg}
 	return {"ok": false, "msg": "未找到赶海潮池"}
 
 
@@ -871,15 +931,16 @@ func fish_offshore_spot(spot_id: int, quality: int = 0) -> Dictionary:
 			else:
 				caught_id = "BlueCrab"
 		add_item(caught_id, amt)
-		_record_seafood(caught_id, amt)
+		var rec: Dictionary = _record_seafood_catch(caught_id, amt, quality)
+		var total_bonus_g: int = streak_gold + int(rec["star_bonus"])
 		stats["harvested"] = int(stats["harvested"]) + amt
 		vitals["san"] = clampf(float(vitals["san"]) + (7.0 if quality >= 2 else 5.0), 0.0, 100.0)
 		var fname: String = ItemDatabase.get_item(caught_id).get("name", caught_id)
 		var msg: String = "满网起获：%s ×%d！" % [fname, amt]
 		if quality >= 2:
 			emit_fx("crit", float(fg["x"]), float(fg["z"]), caught_id, amt, "crit", forage_streak)
-			if streak_gold > 0:
-				msg = "★ 完美连击 ×%d！起获 %s ×%d (+%d金)" % [forage_streak, fname, amt, streak_gold]
+			if total_bonus_g > 0:
+				msg = "★ 完美连击 ×%d！起获 %s ×%d (+%d金)" % [maxi(1, forage_streak), fname, amt, total_bonus_g]
 			else:
 				msg = "★ 完美收网！%s ×%d！" % [fname, amt]
 		elif quality == 1:
@@ -887,8 +948,10 @@ func fish_offshore_spot(spot_id: int, quality: int = 0) -> Dictionary:
 			msg = "精准撒网：%s ×%d！" % [fname, amt]
 		else:
 			emit_fx("splash", float(fg["x"]), float(fg["z"]), caught_id, amt, "net_cast")
+		if bool(rec["is_record"]):
+			msg += " · 新纪录 %.1fkg！" % float(rec["weight"])
 		log_event(msg, false, true)
-		return {"ok": true, "item": caught_id, "amt": amt, "quality": quality, "streak": forage_streak, "bonus_gold": streak_gold, "msg": msg}
+		return {"ok": true, "item": caught_id, "amt": amt, "quality": quality, "streak": forage_streak, "bonus_gold": total_bonus_g, "weight": float(rec["weight"]), "is_record": bool(rec["is_record"]), "msg": msg}
 	return {"ok": false, "msg": "未找到渔场"}
 
 
@@ -1040,6 +1103,8 @@ func get_best_active_order() -> Dictionary:
 	for ord in daily_orders:
 		if can_deliver_order(ord):
 			return ord
+	if day == 1 and seafood_caught.is_empty() and daily_orders.size() > 0 and not bool(daily_orders[0].get("done", false)):
+		return daily_orders[0]
 	var best: Dictionary = {}
 	var best_r: float = -1.0
 	for ord in daily_orders:
@@ -1265,6 +1330,60 @@ func _in_world_sail_bounds(xz: Vector2) -> bool:
 	return xz.x >= TerrainData.WORLD_MIN_X + 3.0 and xz.x <= TerrainData.WORLD_MAX_X - 3.0 and xz.y >= TerrainData.WORLD_MIN_Z + 3.0 and xz.y <= TerrainData.WORLD_MAX_Z - 3.0
 
 
+func get_solid_obstacles(include_cat: bool = true) -> Array:
+	var obs: Array = [
+		{"pos": TerrainData.MERCHANT_POS, "r": 3.4, "kind": "merchant"},
+		{"pos": TerrainData.LIGHTHOUSE_POS, "r": 1.65, "kind": "lighthouse"},
+		{"pos": TerrainData.TOTEM_POS, "r": 1.05, "kind": "totem"},
+		{"pos": Vector2(72.0, -0.5), "r": 2.7, "kind": "shipwreck"},
+	]
+	for n in nodes:
+		var kind: String = String(n["kind"])
+		var ch: int = int(n["ch"])
+		var nr: float = 0.0
+		match kind:
+			"PalmTree":
+				nr = 0.62 if ch > 0 else 0.45
+			"BambooCluster":
+				nr = 0.75 if ch > 0 else 0.0
+			"FlintBoulder":
+				nr = 0.85 if ch > 0 else 0.0
+			"ShipwreckCrate":
+				nr = 0.85 if ch > 0 else 0.0
+			"TideClamRock":
+				nr = 0.70 if ch > 0 else 0.0
+		if nr > 0.0:
+			obs.append({"pos": Vector2(float(n["x"]), float(n["z"])), "r": nr, "kind": "node"})
+	for b in buildings:
+		var bt: String = String(b["type"])
+		if bt in ["WoodenPier", "FlowerArch", "Raft", "TideFishTrap"]:
+			continue
+		var def: Dictionary = ItemDatabase.get_building(bt)
+		var br: float = clampf(float(def.get("rad", 1.5)) * 0.58, 0.58, 1.45)
+		obs.append({"pos": Vector2(float(b["x"]), float(b["z"])), "r": br, "kind": "building"})
+	for ci in range(ItemDatabase.CREW_ROSTER.size()):
+		var cdef: Dictionary = ItemDatabase.CREW_ROSTER[ci]
+		if bool(crew_members.get(String(cdef["id"]), false)):
+			var cp: Vector2 = CREW_CAMP_SPOTS[ci % CREW_CAMP_SPOTS.size()]
+			obs.append({"pos": cp, "r": 0.78, "kind": "crew"})
+	if include_cat and not cat_state.is_empty():
+		obs.append({"pos": Vector2(float(cat_state.get("x", 16.5)), float(cat_state.get("z", -16.0))), "r": 1.15, "kind": "cat"})
+	return obs
+
+
+func _check_solid_blocked(old_pos: Vector2, cand: Vector2, obs_list: Array) -> Dictionary:
+	for o in obs_list:
+		var op: Vector2 = o["pos"]
+		var r: float = float(o["r"])
+		var cd: float = cand.distance_to(op)
+		if cd < r:
+			var od: float = old_pos.distance_to(op)
+			# Anti-stuck escape: allow stepping away from obstacle center even if currently inside
+			if cd <= od + 0.0005:
+				return o
+	return {}
+
+
 func move_player(raw_dir: Vector2, delta: float, sprinting: bool = false) -> Dictionary:
 	if raw_dir.length_squared() < 0.0001 or delta <= 0.0:
 		is_moving = false
@@ -1274,6 +1393,10 @@ func move_player(raw_dir: Vector2, delta: float, sprinting: bool = false) -> Dic
 	var dir: Vector2 = raw_dir.normalized()
 	if absf(dir.x) > 0.05:
 		facing_left = dir.x < 0.0
+	if not in_raft and dir.y > 0.62 and absf(dir.y) > absf(dir.x) * 1.15:
+		facing_dir = "up"
+	else:
+		facing_dir = "side"
 	var old_pos: Vector2 = player_pos
 	var h_now: float = TerrainData.sample_height(old_pos.x, old_pos.y)
 	var grad: Vector2 = TerrainData.sample_height_grad(old_pos.x, old_pos.y)
@@ -1323,20 +1446,24 @@ func move_player(raw_dir: Vector2, delta: float, sprinting: bool = false) -> Dic
 	var spd: float = 7.4 * (1.45 if sprinting else 1.0) * (0.62 if in_w else 1.0)
 	var step_w: float = spd * delta
 	var min_walk_h: float = tide_height - 0.44
-	const MERCHANT_HULL_R: float = 3.4
-	var cur_dist_m: float = old_pos.distance_to(TerrainData.MERCHANT_POS)
+	var obs_list: Array = get_solid_obstacles(true)
 	var cands_w: Array = [old_pos + dir * step_w]
-	if cur_dist_m < MERCHANT_HULL_R + step_w + 0.8 and cur_dist_m > 0.001:
-		var m_out: Vector2 = (old_pos - TerrainData.MERCHANT_POS) / cur_dist_m
-		var m_tan: Vector2 = Vector2(-m_out.y, m_out.x)
-		var mtd: float = dir.dot(m_tan)
-		if absf(mtd) > 0.08:
-			var ms: float = signf(mtd)
-			cands_w.append(old_pos + (m_tan * ms + m_out * 0.16).normalized() * step_w * 0.90)
-			cands_w.append(old_pos + (m_tan * ms + m_out * 0.42).normalized() * step_w * 0.78)
-		else:
-			cands_w.append(old_pos + m_tan * step_w * 0.78)
-			cands_w.append(old_pos - m_tan * step_w * 0.78)
+	# Prepend circular tangent slide candidates around any nearby struck solid obstacle
+	var direct_hit: Dictionary = _check_solid_blocked(old_pos, cands_w[0], obs_list)
+	if not direct_hit.is_empty():
+		var hp: Vector2 = direct_hit["pos"]
+		var h_out: Vector2 = old_pos - hp
+		if h_out.length_squared() > 0.0001:
+			var out_n: Vector2 = h_out.normalized()
+			var o_tan: Vector2 = Vector2(-out_n.y, out_n.x)
+			var otd: float = dir.dot(o_tan)
+			if absf(otd) > 0.08:
+				var os: float = signf(otd)
+				cands_w.insert(1, old_pos + (o_tan * os + out_n * 0.42).normalized() * step_w * 0.78)
+				cands_w.insert(1, old_pos + (o_tan * os + out_n * 0.16).normalized() * step_w * 0.90)
+			else:
+				cands_w.insert(1, old_pos - o_tan * step_w * 0.78)
+				cands_w.insert(1, old_pos + o_tan * step_w * 0.78)
 	if tang != Vector2.ZERO:
 		var td_w: float = dir.dot(tang)
 		if absf(td_w) > 0.08:
@@ -1352,8 +1479,7 @@ func move_player(raw_dir: Vector2, delta: float, sprinting: bool = false) -> Dic
 	for cw in cands_w:
 		if not _in_world_walk_bounds(cw):
 			continue
-		var cw_dist_m: float = cw.distance_to(TerrainData.MERCHANT_POS)
-		if cw_dist_m < MERCHANT_HULL_R and cw_dist_m <= cur_dist_m + 0.0005:
+		if not _check_solid_blocked(old_pos, cw, obs_list).is_empty():
 			continue
 		var fog_cw: Dictionary = can_enter_position(cw)
 		if not bool(fog_cw.get("ok", true)):
@@ -1376,8 +1502,9 @@ func move_player(raw_dir: Vector2, delta: float, sprinting: bool = false) -> Dic
 
 
 func is_on_foot_accessible(p: Vector2) -> bool:
-	if p.distance_to(TerrainData.MERCHANT_POS) < 3.4:
-		return false
+	for o in get_solid_obstacles(true):
+		if p.distance_to(o["pos"]) < float(o["r"]):
+			return false
 	return (TerrainData.is_walkable(p.x, p.y, tide_height) or is_on_wooden_pier(p)) and bool(can_enter_position(p).get("ok", true))
 
 
@@ -2131,6 +2258,39 @@ func get_nearest_prompt() -> Dictionary:
 				"label": "[E] 领取船员收益 (+%d 金)" % harbor_tribute_gold if has_t else "[E] 与「%s」交谈（舰队）" % String(cdef["name"]),
 			}
 
+	# Cat-sniffed buried beach treasure!
+	if not buried_treasure.is_empty():
+		var tx_b: float = float(buried_treasure.get("x", 0.0))
+		var tz_b: float = float(buried_treasure.get("z", 0.0))
+		var dist_bt: float = player_pos.distance_to(Vector2(tx_b, tz_b))
+		if dist_bt < minf(best_d + 0.9, 4.4):
+			best_d = maxf(0.15, dist_bt - 0.8)
+			best = {
+				"kind": "buried_treasure", "id": int(buried_treasure.get("id", -1)),
+				"wx": tx_b, "wz": tz_b,
+				"wy": maxf(TerrainData.sample_height(tx_b, tz_b), tide_height) + 1.15,
+				"short": "挖出宝藏", "icon": "item_pearl_oyster",
+				"label": "[E] 挖掘阿橘发现的宝藏！",
+			}
+
+	# Dynamic bubbling beach sand-spouts (quick bonus razor clams/pearls!)
+	for sp in sand_spouts:
+		var spx: float = float(sp["x"])
+		var spz: float = float(sp["z"])
+		var spy: float = TerrainData.sample_height(spx, spz)
+		if spy < tide_height - 0.12:
+			continue
+		var dist_sp: float = player_pos.distance_to(Vector2(spx, spz))
+		if dist_sp < minf(best_d + 0.5, 4.0):
+			best_d = maxf(0.16, dist_sp - 0.6)
+			best = {
+				"kind": "sand_spout", "id": int(sp["id"]),
+				"wx": spx, "wz": spz,
+				"wy": spy + 0.95,
+				"short": "挖喷水眼", "icon": "RazorClam",
+				"label": "[E] 挖沙滩喷水眼",
+			}
+
 	# Exposed intertidal foraging blind-box tidepools
 	for fs in forage_spots:
 		if not is_forage_spot_exposed(fs):
@@ -2256,11 +2416,12 @@ func get_nearest_prompt() -> Dictionary:
 		var dist: float = player_pos.distance_to(Vector2(c["x"], c["z"]))
 		if dist < best_d:
 			best_d = dist
+			var is_g: bool = bool(c.get("golden", false))
 			best = {
 				"kind": "crab", "id": c["id"],
 				"wx": float(c["x"]), "wz": float(c["z"]), "wy": cy + 0.7,
-				"short": "抓海蟹", "icon": "beach_crab",
-				"label": "[E] 抓海蟹",
+				"short": "抓金蟹" if is_g else "抓海蟹", "icon": "beach_crab",
+				"label": "[E] 抓金色招财蟹" if is_g else "[E] 抓海蟹",
 			}
 
 	for f in fish_schools:
@@ -2451,6 +2612,8 @@ func get_objective_target() -> Dictionary:
 		return {}
 	if has_deliverable_order():
 		return {"pos": TerrainData.MERCHANT_POS, "label": "交付悬赏", "urgent": true}
+	if not buried_treasure.is_empty() and not in_raft:
+		return {"pos": Vector2(float(buried_treasure.get("x", 0.0)), float(buried_treasure.get("z", 0.0))), "label": "阿橘宝藏", "urgent": true}
 	var ms: Dictionary = get_next_milestone()
 	var tp: Vector2 = ms.get("target_pos", Vector2.INF)
 	if tp != Vector2.INF:
@@ -2641,6 +2804,10 @@ func execute_interact(prompt: Dictionary = {}) -> Dictionary:
 			return spear_fish(int(target["id"]))
 		"forage":
 			return forage_spot(int(target["id"]))
+		"sand_spout":
+			return dig_sand_spout(int(target["id"]))
+		"buried_treasure":
+			return dig_buried_treasure()
 		"fishing_spot":
 			return fish_offshore_spot(int(target["id"]))
 		"merchant":
@@ -3040,12 +3207,153 @@ func spawn_shore_drift() -> Vector2:
 	return Vector2.INF
 
 
+func spawn_sand_spout() -> Vector2:
+	if sand_spouts.size() >= 3 or tide_height > 0.35:
+		return Vector2.INF
+	var obs_list: Array = get_solid_obstacles(false)
+	for _i in range(28):
+		var ang: float = _rng.randf_range(0.0, TAU)
+		var rad: float = _rng.randf_range(14.0, 32.0)
+		var sx: float = cos(ang) * rad
+		var sz: float = sin(ang) * rad
+		var sh: float = TerrainData.sample_height(sx, sz)
+		var sp_p: Vector2 = Vector2(sx, sz)
+		if sh >= tide_height + 0.02 and sh <= 0.42 and sp_p.distance_to(TerrainData.MERCHANT_POS) >= 5.0:
+			var clear: bool = true
+			for o in obs_list:
+				if sp_p.distance_to(o["pos"]) < float(o["r"]) + 0.9:
+					clear = false
+					break
+			if not clear:
+				continue
+			for sp in sand_spouts:
+				if sp_p.distance_to(Vector2(float(sp["x"]), float(sp["z"]))) < 4.5:
+					clear = false
+					break
+			if clear:
+				sand_spouts.append({
+					"id": _next_id,
+					"x": sx,
+					"z": sz,
+					"ttl": 55.0,
+					"seed": _rng.randf_range(0.0, 6.28),
+				})
+				_next_id += 1
+				return sp_p
+	return Vector2.INF
+
+
+func dig_sand_spout(sid: int) -> Dictionary:
+	for i in range(sand_spouts.size()):
+		var sp: Dictionary = sand_spouts[i]
+		if int(sp["id"]) != sid:
+			continue
+		var sx: float = float(sp["x"])
+		var sz: float = float(sp["z"])
+		sand_spouts.remove_at(i)
+		var is_pearl: bool = _rng.randf() < 0.25
+		var item_id: String = "PearlOyster" if is_pearl else "RazorClam"
+		var amt: int = 1 if is_pearl else 2
+		add_item(item_id, amt)
+		var rec: Dictionary = _record_seafood_catch(item_id, amt, 1)
+		stats["harvested"] = int(stats["harvested"]) + amt
+		vitals["san"] = clampf(float(vitals["san"]) + 4.0, 0.0, 100.0)
+		var iname: String = ItemDatabase.get_item(item_id).get("name", item_id)
+		var msg: String = "挖开喷水眼：%s ×%d！" % [iname, amt]
+		if bool(rec["is_record"]):
+			msg += " · 新纪录 %.1fkg！" % float(rec["weight"])
+		emit_fx("crit" if is_pearl else "splash", sx, sz, item_id, amt, "crit" if is_pearl else "pickup")
+		log_event(msg, false, true)
+		return {"ok": true, "item": item_id, "amt": amt, "pearl": is_pearl, "msg": msg}
+	return {"ok": false, "msg": ""}
+
+
+func spawn_buried_treasure(near_pos: Vector2 = Vector2.INF) -> Vector2:
+	if not buried_treasure.is_empty():
+		return Vector2(float(buried_treasure["x"]), float(buried_treasure["z"]))
+	var center: Vector2 = player_pos if near_pos == Vector2.INF else near_pos
+	var obs_list: Array = get_solid_obstacles(false)
+	for _i in range(36):
+		var ang: float = _rng.randf_range(0.0, TAU)
+		var dist: float = _rng.randf_range(5.0, 12.0)
+		var tp: Vector2 = center + Vector2(cos(ang) * dist, sin(ang) * dist)
+		if tp.length() >= 34.0 or tp.distance_to(TerrainData.MERCHANT_POS) < 6.0:
+			continue
+		var th: float = TerrainData.sample_height(tp.x, tp.y)
+		if th < 0.35 or th > 1.45:
+			continue
+		var clear: bool = true
+		for o in obs_list:
+			if tp.distance_to(o["pos"]) < float(o["r"]) + 1.1:
+				clear = false
+				break
+		if not clear:
+			continue
+		var r_gold: int = _rng.randi_range(28, 52)
+		var r_item: String = "PearlOyster" if _rng.randf() < 0.45 else "SeaUrchin"
+		buried_treasure = {
+			"id": _next_id,
+			"x": tp.x,
+			"z": tp.y,
+			"reward_gold": r_gold,
+			"reward_item": r_item,
+			"announced": false,
+		}
+		_next_id += 1
+		return tp
+	return Vector2.INF
+
+
+func dig_buried_treasure() -> Dictionary:
+	if buried_treasure.is_empty():
+		return {"ok": false, "msg": ""}
+	var tx: float = float(buried_treasure["x"])
+	var tz: float = float(buried_treasure["z"])
+	var rg: int = int(buried_treasure.get("reward_gold", 35))
+	var ri: String = String(buried_treasure.get("reward_item", "PearlOyster"))
+	buried_treasure.clear()
+	gold += rg
+	add_item(ri, 1)
+	var rec: Dictionary = _record_seafood_catch(ri, 1, 2)
+	stats["harvested"] = int(stats["harvested"]) + 1
+	vitals["san"] = clampf(float(vitals["san"]) + 10.0, 0.0, 100.0)
+	if not cat_state.is_empty():
+		cat_state["sniff_cd"] = 95.0
+		cat_state["state"] = "sit"
+		cat_state["is_moving"] = false
+		cat_state["mood"] = "超满足"
+	var iname: String = ItemDatabase.get_item(ri).get("name", ri)
+	var total_g: int = rg + int(rec["star_bonus"])
+	var msg: String = "★ 挖出阿橘的宝藏！%s ×1 (+%d金)" % [iname, total_g]
+	if bool(rec["is_record"]):
+		msg += " · 新纪录 %.1fkg！" % float(rec["weight"])
+	emit_fx("crit", tx, tz, ri, 1, "coin")
+	emit_fx("heart", tx, tz, "喵呜！被你挖到啦！", 0, "")
+	log_event(msg, false, true)
+	return {"ok": true, "gold": total_g, "item": ri, "msg": msg}
+
+
 func catch_crab(cid: int) -> Dictionary:
 	for c in crabs:
 		if int(c["id"]) == cid and bool(c["alive"]):
 			c["alive"] = false
+			c["fleeing"] = false
 			c["respawn_h"] = 24.0
+			var is_g: bool = bool(c.get("golden", false))
+			if is_g:
+				gold += 18
+				add_item("BlueCrab", 2)
+				var rec_g: Dictionary = _record_seafood_catch("BlueCrab", 2, 2)
+				stats["harvested"] = int(stats["harvested"]) + 2
+				var total_g: int = 18 + int(rec_g["star_bonus"])
+				emit_fx("crit", float(c["x"]), float(c["z"]), "BlueCrab", 2, "coin")
+				var gmsg: String = "★ 捕获金色招财蟹！肥青蟹 ×2 (+%d金)" % total_g
+				if bool(rec_g["is_record"]):
+					gmsg += " · 新纪录 %.1fkg！" % float(rec_g["weight"])
+				log_event(gmsg, false, true)
+				return {"ok": true, "golden": true, "gold": total_g, "msg": gmsg, "pinched": false}
 			add_item("Clam", 2)
+			_record_seafood("Clam", 2)
 			stats["harvested"] = int(stats["harvested"]) + 1
 			var armed: bool = has_equip("StoneKnife") or spear_tier() > 0 or cozy_mode
 			emit_fx("splash", float(c["x"]), float(c["z"]), "Clam", 2, "splash")
@@ -3053,9 +3361,9 @@ func catch_crab(cid: int) -> Dictionary:
 				vitals["wound"] = clampf(float(vitals["wound"]) + 14.0, 0.0, 100.0)
 				emit_fx("hurt", player_pos.x, player_pos.y, "Bandage", -14, "hurt")
 				log_event("捕获海蟹（被蟹钳划伤！）", true, false)
-				return {"ok": true, "msg": "捕获海蟹 x2（被夹伤！）", "pinched": true}
+				return {"ok": true, "golden": false, "msg": "捕获海蟹 x2（被夹伤！）", "pinched": true}
 			log_event("捕获海蟹！获得贝蟹 x2", false, true)
-			return {"ok": true, "msg": "捕获海蟹！获得贝蟹 x2", "pinched": false}
+			return {"ok": true, "golden": false, "msg": "捕获海蟹！获得贝蟹 x2", "pinched": false}
 	return {"ok": false, "msg": ""}
 
 
@@ -3773,30 +4081,61 @@ func _tick_vitals_and_buildings(game_hrs: float, scaled_dt: float) -> void:
 		_drift_timer = 0.0
 		spawn_shore_drift()
 
-	# Tick scuttling beach crabs
+	# Tick dynamic bubbling beach sand-spouts (cap 3, low tide only)
+	for spi in range(sand_spouts.size() - 1, -1, -1):
+		sand_spouts[spi]["ttl"] = float(sand_spouts[spi].get("ttl", 55.0)) - scaled_dt
+		if float(sand_spouts[spi]["ttl"]) <= 0.0:
+			sand_spouts.remove_at(spi)
+	_spout_timer -= scaled_dt
+	if _spout_timer <= 0.0:
+		_spout_timer = _rng.randf_range(26.0, 42.0)
+		if sand_spouts.size() < 3 and tide_height <= 0.35:
+			spawn_sand_spout()
+
+	var obs_no_cat: Array = get_solid_obstacles(false)
+
+	# Tick scuttling beach crabs (active chase/flee behavior + golden crab sprint!)
 	for c in crabs:
 		if not bool(c["alive"]):
 			c["respawn_h"] = maxf(0.0, float(c["respawn_h"]) - game_hrs)
 			if float(c["respawn_h"]) <= 0.0:
 				c["alive"] = true
+				c["fleeing"] = false
 				c["x"] = float(c["home_x"])
 				c["z"] = float(c["home_z"])
 			continue
-		c["move_t"] = float(c["move_t"]) - scaled_dt
-		if float(c["move_t"]) <= 0.0:
-			c["move_t"] = _rng.randf_range(1.2, 3.2)
-			var to_home: Vector2 = Vector2(float(c["home_x"]) - float(c["x"]), float(c["home_z"]) - float(c["z"]))
-			if to_home.length() > 4.5:
-				c["dir"] = to_home.angle() + _rng.randf_range(-0.4, 0.4)
-			else:
-				c["dir"] = _rng.randf_range(0.0, TAU)
-		var nx: float = float(c["x"]) + cos(float(c["dir"])) * 1.15 * scaled_dt
-		var nz: float = float(c["z"]) + sin(float(c["dir"])) * 1.15 * scaled_dt
-		var nh: float = TerrainData.sample_height(nx, nz)
-		if nh >= tide_height - 0.08 and nh <= 1.25:
-			c["x"] = nx
-			c["z"] = nz
+		var cpos: Vector2 = Vector2(float(c["x"]), float(c["z"]))
+		var c_dist_p: float = cpos.distance_to(player_pos)
+		var is_gold_c: bool = bool(c.get("golden", false))
+		var c_spd: float = 1.15
+		if not in_raft and c_dist_p < 5.2 and c_dist_p > 0.01:
+			c["fleeing"] = true
+			c["dir"] = (cpos - player_pos).angle()
+			c_spd = 2.35 if is_gold_c else 1.95
 		else:
+			c["fleeing"] = false
+			c["move_t"] = float(c["move_t"]) - scaled_dt
+			if float(c["move_t"]) <= 0.0:
+				c["move_t"] = _rng.randf_range(1.2, 3.2)
+				var to_home: Vector2 = Vector2(float(c["home_x"]) - cpos.x, float(c["home_z"]) - cpos.y)
+				if to_home.length() > 4.5:
+					c["dir"] = to_home.angle() + _rng.randf_range(-0.4, 0.4)
+				else:
+					c["dir"] = _rng.randf_range(0.0, TAU)
+		var moved_c: bool = false
+		for ang_off in [0.0, 0.7, -0.7, 1.4, -1.4]:
+			var test_ang: float = float(c["dir"]) + float(ang_off)
+			var nx: float = cpos.x + cos(test_ang) * c_spd * scaled_dt
+			var nz: float = cpos.y + sin(test_ang) * c_spd * scaled_dt
+			var nh: float = TerrainData.sample_height(nx, nz)
+			if nh >= tide_height - 0.08 and nh <= 1.25 and _check_solid_blocked(cpos, Vector2(nx, nz), obs_no_cat).is_empty():
+				c["x"] = nx
+				c["z"] = nz
+				c["dir"] = test_ang
+				c["walk_dist"] = float(c.get("walk_dist", 0.0)) + cpos.distance_to(Vector2(nx, nz))
+				moved_c = true
+				break
+		if not moved_c:
 			c["dir"] = float(c["dir"]) + PI * 0.75
 
 	# Tick shimmering lagoon fish schools
@@ -3825,55 +4164,111 @@ func _tick_vitals_and_buildings(game_hrs: float, scaled_dt: float) -> void:
 					n["ch"] = int(n["max_ch"])
 					n["regrow_max_h"] = 0.0
 
-	# Tick orange island cat「阿橘」wandering, companion-following (affinity >= 3), & napping around camp
+	# Tick orange island cat「阿橘」state machine: separation -> treasure sniff -> follow -> camp leisure
 	if not cat_state.is_empty():
 		cat_state["pet_cd"] = maxf(0.0, float(cat_state.get("pet_cd", 0.0)) - scaled_dt)
+		cat_state["sniff_cd"] = maxf(0.0, float(cat_state.get("sniff_cd", 28.0)) - scaled_dt)
 		cat_state["move_t"] = float(cat_state.get("move_t", 2.0)) - scaled_dt
-		var following_player: bool = (int(cat_state.get("affinity", 1)) >= 3) and (not in_raft) and (player_pos.length() < 37.5)
-		if following_player:
-			var follow_target: Vector2 = player_pos + Vector2(-1.7 if facing_left else 1.7, -0.8)
-			var cur_c: Vector2 = Vector2(float(cat_state["x"]), float(cat_state["z"]))
+		var cur_c: Vector2 = Vector2(float(cat_state["x"]), float(cat_state["z"]))
+		var dist_to_p: float = cur_c.distance_to(player_pos)
+		var cat_moved: bool = false
+		var min_cat_h: float = maxf(tide_height + 0.14, 0.22)
+
+		# Helper lambda: attempt obstacle-safe step with fallback angle offsets
+		var try_cat_step = func(base_ang: float, spd_c: float, max_h_c: float) -> bool:
+			for a_off in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:
+				var ang_t: float = base_ang + float(a_off)
+				var cand_c: Vector2 = cur_c + Vector2(cos(ang_t), sin(ang_t)) * spd_c * scaled_dt
+				var ch_t: float = TerrainData.sample_height(cand_c.x, cand_c.y)
+				if ch_t >= min_cat_h and ch_t <= max_h_c and _check_solid_blocked(cur_c, cand_c, obs_no_cat).is_empty():
+					var md_c: float = cand_c.distance_to(cur_c)
+					cat_state["x"] = cand_c.x
+					cat_state["z"] = cand_c.y
+					cat_state["dir"] = ang_t
+					cat_state["walk_dist"] = float(cat_state.get("walk_dist", 0.0)) + md_c
+					if absf(cos(ang_t)) > 0.08:
+						cat_state["facing_left"] = cos(ang_t) < 0.0
+					return true
+			return false
+
+		# Priority 1: Personal space separation (never overlap player!)
+		if not in_raft and dist_to_p < 1.45:
+			cat_state["napping"] = false
+			cat_state["state"] = "trot"
+			cat_state["mood"] = "让开一下"
+			var away_ang: float = (cur_c - player_pos).angle() if dist_to_p > 0.01 else float(cat_state.get("dir", 0.0)) + PI
+			cat_moved = try_cat_step.call(away_ang, 2.5, 2.4)
+			cat_state["is_moving"] = cat_moved
+		# Priority 2: Treasure sniffing & guiding
+		elif not in_raft and player_pos.length() < 37.5 and tide_height <= 0.35 and weather != "Typhoon" and (not buried_treasure.is_empty() or float(cat_state["sniff_cd"]) <= 0.0):
+			if buried_treasure.is_empty():
+				var spawned_bt: Vector2 = spawn_buried_treasure(player_pos)
+				if spawned_bt == Vector2.INF:
+					cat_state["sniff_cd"] = 20.0
+			if not buried_treasure.is_empty():
+				var bt_wait: Vector2 = Vector2(float(buried_treasure["x"]) + 1.25, float(buried_treasure["z"]) + 0.2)
+				var to_bt: Vector2 = bt_wait - cur_c
+				if to_bt.length() > 1.2:
+					cat_state["napping"] = false
+					cat_state["state"] = "trot"
+					cat_state["mood"] = "闻到宝贝啦"
+					cat_moved = try_cat_step.call(to_bt.angle(), 2.15, 2.4)
+					cat_state["is_moving"] = cat_moved
+				else:
+					cat_state["napping"] = false
+					cat_state["state"] = "point_treasure"
+					cat_state["is_moving"] = false
+					cat_state["mood"] = "这里有宝贝！"
+					cat_state["facing_left"] = float(buried_treasure["x"]) < cur_c.x
+					if not bool(buried_treasure.get("announced", false)):
+						buried_treasure["announced"] = true
+						emit_fx("heart", cur_c.x, cur_c.y, "喵！这边沙子下有宝贝！", 0, "chime")
+		# Priority 3: Companion follow (affinity >= 3)
+		elif int(cat_state.get("affinity", 1)) >= 3 and not in_raft and player_pos.length() < 37.5 and dist_to_p > 3.1:
+			var follow_target: Vector2 = player_pos + Vector2(-1.9 if facing_left else 1.9, -0.7)
 			var to_p: Vector2 = follow_target - cur_c
-			if to_p.length() > 2.8:
-				cat_state["napping"] = false
-				cat_state["mood"] = "跟着你"
-				cat_state["dir"] = to_p.angle()
-				var fnx: float = cur_c.x + cos(float(cat_state["dir"])) * 1.85 * scaled_dt
-				var fnz: float = cur_c.y + sin(float(cat_state["dir"])) * 1.85 * scaled_dt
-				var fnh: float = TerrainData.sample_height(fnx, fnz)
-				if fnh >= maxf(tide_height + 0.14, 0.22) and fnh <= 2.4:
-					cat_state["x"] = fnx
-					cat_state["z"] = fnz
-				else:
-					cat_state["dir"] = float(cat_state["dir"]) + PI * 0.5
-			else:
-				following_player = false
-		if not following_player:
-			var anchor_x: float = float(cat_state.get("home_x", 16.5))
-			var anchor_z: float = float(cat_state.get("home_z", -16.0))
-			for b in buildings:
-				if b["type"] in ["Hammock", "TeaStove", "Campfire"]:
-					anchor_x = float(b["x"]) + 1.4
-					anchor_z = float(b["z"]) - 0.8
-					break
+			cat_state["napping"] = false
+			cat_state["state"] = "trot"
+			cat_state["mood"] = "跟着你"
+			cat_moved = try_cat_step.call(to_p.angle(), 2.05, 2.4)
+			cat_state["is_moving"] = cat_moved
+		# Priority 4: Camp leisure (sleep / sit / walk)
+		else:
+			if int(cat_state.get("affinity", 1)) >= 3 and not in_raft and dist_to_p <= 2.3 and String(cat_state.get("state", "sit")) == "trot":
+				cat_state["state"] = "sit"
+				cat_state["is_moving"] = false
+				cat_state["mood"] = "陪着你"
+				cat_state["move_t"] = _rng.randf_range(2.4, 4.4)
 			if float(cat_state["move_t"]) <= 0.0:
-				cat_state["move_t"] = _rng.randf_range(2.2, 5.2)
-				cat_state["napping"] = is_night() or (_rng.randf() < 0.34)
-				if bool(cat_state["napping"]):
+				cat_state["move_t"] = _rng.randf_range(2.8, 5.8)
+				var roll_c: float = _rng.randf()
+				if is_night() or roll_c < 0.30:
+					cat_state["state"] = "sleep"
 					cat_state["mood"] = "打盹中"
-				else:
+				elif roll_c < 0.62:
+					cat_state["state"] = "sit"
 					cat_state["mood"] = "晒太阳" if weather == "Sunny" else "听海风"
-					var to_anchor: Vector2 = Vector2(anchor_x - float(cat_state["x"]), anchor_z - float(cat_state["z"]))
-					cat_state["dir"] = to_anchor.angle() + _rng.randf_range(-0.6, 0.6) if to_anchor.length() > 3.8 else _rng.randf_range(0.0, TAU)
-			if not bool(cat_state.get("napping", false)):
-				var cnx: float = float(cat_state["x"]) + cos(float(cat_state.get("dir", 0.0))) * 0.72 * scaled_dt
-				var cnz: float = float(cat_state["z"]) + sin(float(cat_state.get("dir", 0.0))) * 0.72 * scaled_dt
-				var cnh: float = TerrainData.sample_height(cnx, cnz)
-				if cnh >= maxf(tide_height + 0.16, 0.25) and cnh <= 1.85:
-					cat_state["x"] = cnx
-					cat_state["z"] = cnz
 				else:
+					cat_state["state"] = "walk"
+					cat_state["mood"] = "散步中"
+					var anchor_x: float = float(cat_state.get("home_x", 16.5))
+					var anchor_z: float = float(cat_state.get("home_z", -16.0))
+					for b in buildings:
+						if b["type"] in ["Hammock", "TeaStove", "Campfire"]:
+							anchor_x = float(b["x"]) + 1.4
+							anchor_z = float(b["z"]) - 0.8
+							break
+					var to_anchor: Vector2 = Vector2(anchor_x - cur_c.x, anchor_z - cur_c.y)
+					cat_state["dir"] = (to_anchor.angle() + _rng.randf_range(-0.6, 0.6)) if to_anchor.length() > 3.8 else _rng.randf_range(0.0, TAU)
+			var st_now: String = String(cat_state.get("state", "sit"))
+			cat_state["napping"] = (st_now == "sleep")
+			if st_now == "walk":
+				cat_moved = try_cat_step.call(float(cat_state.get("dir", 0.0)), 0.95, 1.85)
+				cat_state["is_moving"] = cat_moved
+				if not cat_moved:
 					cat_state["dir"] = float(cat_state.get("dir", 0.0)) + PI * 0.75
+			else:
+				cat_state["is_moving"] = false
 
 
 func use_item(item_id: String) -> Dictionary:
