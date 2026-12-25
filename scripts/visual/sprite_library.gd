@@ -52,6 +52,18 @@ const ITEM_SPRITE_MAP: Dictionary = {
 	"FishingNet": "tide_fish_trap",
 	"TunaSashimi": "item_seafood_feast",
 	"PearlChowder": "item_coconut_soup",
+	# v4.0 M1 《强哥的一生》Seasonal Seafood Kings, Antiques & Pit Pumps
+	"GoldenDragonLobster": "item_golden_lobster",
+	"WildYellowCroaker": "item_yellow_croaker",
+	"KingCrab": "item_king_crab",
+	"GiantOyster": "item_giant_oyster",
+	"RedGrouper": "item_red_grouper",
+	"CatEyeSnail": "item_cat_eye_snail",
+	"ReefOctopus": "item_octopus",
+	"SunkenPorcelain": "item_sunken_porcelain",
+	"AncientCoinBox": "item_ancient_coin_box",
+	"WaterPumpLv1": "water_pump_lv1",
+	"WaterPumpLv2": "water_pump_lv2",
 }
 
 static var _soft_shadow_tex: ImageTexture = null

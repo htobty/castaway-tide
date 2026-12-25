@@ -68,16 +68,32 @@ const ITEMS: Dictionary = {
 	"FishingNet": {"name": "手抛渔网", "tags": ["Rope"], "pri": 10, "equip": true},
 	"TunaSashimi": {"name": "金枪鱼刺身拼盘", "tags": ["FoodCooked"], "pri": 6, "hun": 65.0, "hyd": 15.0, "san": 45.0, "hp": 25.0, "price": 215, "buff": "sail_bounty", "buff_h": 10.0},
 	"PearlChowder": {"name": "翡翠珍珠海皇煲", "tags": ["FoodCooked", "FreshWater"], "pri": 6, "hun": 70.0, "hyd": 30.0, "san": 50.0, "hp": 28.0, "price": 168, "buff": "forage_luck", "buff_h": 10.0},
+	# v4.0 M1 《强哥的一生》爆款盘坑海王、四季海产、沉船盲盒与抽水泵
+	"CatEyeSnail": {"name": "猫眼海螺", "tags": ["FoodRaw"], "pri": 3, "hun": 16.0, "san": 8.0, "price": 26, "seafood": true, "rarity": 2, "season": "Spring", "tip": "春季退潮滩涂与泥洼大坑"},
+	"ReefOctopus": {"name": "八爪大章鱼", "tags": ["FoodRaw"], "pri": 3, "hun": 26.0, "san": 8.0, "price": 42, "seafood": true, "rarity": 2, "season": "Summer", "tip": "礁石水坑翻石或外海礁湾"},
+	"RedGrouper": {"name": "红斑星斑鱼", "tags": ["FoodRaw"], "pri": 4, "hun": 34.0, "san": 12.0, "price": 78, "seafood": true, "rarity": 3, "season": "Winter", "tip": "冬春深水礁坑与外岛渔场(可码头竞价)"},
+	"KingCrab": {"name": "帝王面包蟹", "tags": ["FoodRaw"], "pri": 4, "hun": 36.0, "san": 14.0, "price": 86, "seafood": true, "rarity": 3, "season": "Autumn", "tip": "秋季肥蟹季大坑爆窝(可码头竞价)"},
+	"GiantOyster": {"name": "百年老蚝王", "tags": ["FoodRaw"], "pri": 5, "hun": 24.0, "san": 18.0, "price": 95, "seafood": true, "rarity": 3, "season": "Winter", "tip": "冬季暗涌巨坑稀世蚝王(可码头竞价)"},
+	"WildYellowCroaker": {"name": "野生大黄鱼", "tags": ["FoodRaw"], "pri": 5, "hun": 40.0, "san": 18.0, "price": 115, "seafood": true, "rarity": 3, "season": "Autumn", "tip": "秋季深水礁坑与远洋奇货(码头竞价爆赚)"},
+	"GoldenDragonLobster": {"name": "锦绣大青龙", "tags": ["FoodRaw"], "pri": 6, "hun": 45.0, "san": 24.0, "price": 128, "seafood": true, "rarity": 3, "season": "Summer", "tip": "退潮「人工盘大坑」传说级海王(码头竞价翻倍)"},
+	"SunkenPorcelain": {"name": "沉船青花瓷瓶", "tags": ["ScrapTech"], "pri": 7, "price": 160, "rarity": 3, "antique": true, "tip": "深水大坑盲盒古董，拿去码头竞价打脸大金链"},
+	"AncientCoinBox": {"name": "古铜海币匣", "tags": ["ScrapTech"], "pri": 7, "price": 140, "rarity": 3, "antique": true, "tip": "沉船盲盒奇珍，海味姐最爱高价收购"},
+	"WaterPumpLv1": {"name": "便携电动抽水泵", "tags": ["ScrapTech"], "pri": 10, "equip": true},
+	"WaterPumpLv2": {"name": "柴油大功率抽水机", "tags": ["ScrapTech"], "pri": 10, "equip": true},
 }
 
 const SEAFOOD_CODEX_IDS: Array = [
 	"Clam", "RawFish", "RazorClam", "BlueCrab", "SeaBream",
 	"SeaUrchin", "LuminousSquid", "PearlOyster", "GoldenTuna",
+	"CatEyeSnail", "ReefOctopus", "RedGrouper", "KingCrab",
+	"GiantOyster", "WildYellowCroaker", "GoldenDragonLobster",
 ]
 
 const MERCHANT_OFFERS: Array = [
 	{"id": "tide_rake", "name": "赶海铁耙", "desc": "退潮赶海额外收获+1，稀有海产爆率大幅提升", "cost": 45, "kind": "equip", "item": "TideRake", "sprite": "item_iron_harpoon"},
+	{"id": "water_pump_lv1", "name": "便携电动抽水泵", "desc": "盘坑神器！可抽干「礁石深水盲盒坑」并加快泥坑排干", "cost": 75, "kind": "equip", "item": "WaterPumpLv1", "sprite": "water_pump_lv1"},
 	{"id": "fishing_net", "name": "手抛渔网", "desc": "出海打鱼额外+1尾，并解锁深水金枪鱼渔场", "cost": 95, "kind": "equip", "item": "FishingNet", "sprite": "tide_fish_trap"},
+	{"id": "water_pump_lv2", "name": "柴油大功率抽水机", "desc": "顶级盘坑猛兽！可抽干「沉船暗涌海王坑」，抽水速度翻倍", "cost": 260, "kind": "equip", "item": "WaterPumpLv2", "sprite": "water_pump_lv2"},
 	{"id": "raft_kit", "name": "木筏建造材料包", "desc": "内含 沉船木板×4 + 防水帆布×1，直接造筏出海", "cost": 120, "kind": "bundle", "bundle": [["Plank", 4], ["Tarp", 1]], "sprite": "raft_docked"},
 	{"id": "boat_lv2", "name": "升级：双帆渔船 (Lv.2)", "desc": "航速提升至 13.5m/s，可闯深水区并提升稀有鱼获率（未造木筏时预升级，建成即生效）", "cost": 320, "kind": "boat", "tier": 2, "sprite": "fishing_sloop"},
 	{"id": "boat_lv3", "name": "升级：远洋金帆船 (Lv.3)", "desc": "航速提升至 16.5m/s，大幅提升金枪鱼/珍珠爆率且享黄金船灯", "cost": 680, "kind": "boat", "tier": 3, "sprite": "fishing_sloop"},

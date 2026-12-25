@@ -279,6 +279,46 @@ func _draw() -> void:
 			draw_circle(Vector2(sx, sy), 6.5, col_st)
 			draw_circle(Vector2(sx, sy), 2.1, Color(col_st.r, col_st.g, col_st.b, minf(0.92, pulse_st * 0.85)))
 
+	# 1c. Seasonal ambient particles (Spring petals / Summer dusk fireflies / Autumn leaves / Winter snow)
+	if not is_typhoon and sim.rain_intensity <= 0.12:
+		var season_id: String = CalendarFestivalSystem.get_season_id(sim.day)
+		if season_id == "Spring" and not sim.is_night():
+			for sp_i in range(14):
+				var px: float = fmod(float(sp_i) * 183.4 + anim_time * (26.0 + float(sp_i % 4) * 7.0), w + 60.0) - 30.0
+				var py: float = fmod(float(sp_i) * 97.1 + anim_time * (22.0 + float(sp_i % 3) * 6.0) + sin(anim_time * 1.8 + float(sp_i)) * 18.0, h + 40.0) - 20.0
+				var rot_p: float = anim_time * 2.2 + float(sp_i) * 0.9
+				var dp: Vector2 = Vector2(cos(rot_p), sin(rot_p))
+				var np: Vector2 = Vector2(-dp.y, dp.x)
+				var pcol: Color = Color(1.0, 0.82, 0.88, 0.62) if (sp_i % 2 == 0) else Color(0.99, 0.90, 0.92, 0.54)
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(px, py) - dp * 5.2, Vector2(px, py) + np * 2.6,
+					Vector2(px, py) + dp * 5.2, Vector2(px, py) - np * 2.6,
+				]), pcol)
+		elif season_id == "Summer" and (sim.hour >= 17.5 or sim.is_night()):
+			for ff_i in range(16):
+				var fx: float = fmod(float(ff_i) * 149.3 + sin(anim_time * 0.65 + float(ff_i) * 1.7) * 42.0, w)
+				var fy: float = fmod(float(ff_i) * 113.7 + cos(anim_time * 0.55 + float(ff_i) * 2.1) * 32.0, h)
+				var glow: float = 0.25 + 0.75 * (0.5 + 0.5 * sin(anim_time * 3.1 + float(ff_i) * 2.3))
+				draw_circle(Vector2(fx, fy), 6.2, Color(0.96, 1.0, 0.45, glow * 0.22))
+				draw_circle(Vector2(fx, fy), 2.0, Color(1.0, 0.98, 0.66, glow * 0.88))
+		elif season_id == "Autumn" and not sim.is_night():
+			for al_i in range(14):
+				var ax: float = fmod(float(al_i) * 171.9 + anim_time * (34.0 + float(al_i % 4) * 9.0), w + 60.0) - 30.0
+				var ay: float = fmod(float(al_i) * 103.5 + anim_time * (28.0 + float(al_i % 3) * 7.0) + sin(anim_time * 2.1 + float(al_i)) * 20.0, h + 40.0) - 20.0
+				var rot_a: float = anim_time * 2.6 + float(al_i) * 1.2
+				var da: Vector2 = Vector2(cos(rot_a), sin(rot_a))
+				var na: Vector2 = Vector2(-da.y, da.x)
+				var acol: Color = Color(0.90, 0.56, 0.22, 0.66) if (al_i % 2 == 0) else Color(0.84, 0.36, 0.18, 0.58)
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(ax, ay) - da * 6.5, Vector2(ax, ay) + na * 3.0,
+					Vector2(ax, ay) + da * 6.5, Vector2(ax, ay) - na * 3.0,
+				]), acol)
+		elif season_id == "Winter":
+			for sn_i in range(22):
+				var snx: float = fmod(float(sn_i) * 131.7 + anim_time * (14.0 + float(sn_i % 3) * 5.0) + sin(anim_time * 1.1 + float(sn_i)) * 18.0, w + 40.0) - 20.0
+				var sny: float = fmod(float(sn_i) * 89.3 + anim_time * (32.0 + float(sn_i % 4) * 8.0), h + 40.0) - 20.0
+				draw_circle(Vector2(snx, sny), 2.0 + float(sn_i % 3) * 0.85, Color(0.96, 0.98, 1.0, 0.62))
+
 	# 2. Multi-layer diagonal pouring rain streaks + ground splash ripples
 	if sim.rain_intensity > 0.05:
 		var count: int = int(sim.rain_intensity * (340.0 if is_typhoon else 130.0))

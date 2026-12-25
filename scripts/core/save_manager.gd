@@ -21,7 +21,7 @@ static func serialize_sim(sim: IslandSimulation) -> Dictionary:
 	var dt: Dictionary = Time.get_datetime_dict_from_system()
 	var saved_at: String = "%02d-%02d %02d:%02d" % [int(dt.get("month", 1)), int(dt.get("day", 1)), int(dt.get("hour", 0)), int(dt.get("minute", 0))]
 	return {
-		"version": 13,
+		"version": 14,
 		"saved_at": saved_at,
 		"day": sim.day,
 		"hour": sim.hour,
@@ -63,6 +63,12 @@ static func serialize_sim(sim: IslandSimulation) -> Dictionary:
 		"villagers": sim.villagers.duplicate(true),
 		"hot_spring_cd_until": sim.hot_spring_cd_until,
 		"barton_blessing": sim.barton_blessing,
+		"tidal_pits": sim.tidal_pits.duplicate(true),
+		"auctions_won": sim.auctions_won,
+		"pits_cleared": sim.pits_cleared,
+		"reputation": sim.reputation,
+		"life_values": sim.life_values.duplicate(true),
+		"last_festival_day": sim.last_festival_day,
 		"player_pos": [sim.player_pos.x, sim.player_pos.y],
 		"facing_left": sim.facing_left,
 		"facing_dir": sim.facing_dir,
@@ -225,6 +231,36 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 	sim.active_villager_id = ""
 	sim.hot_spring_cd_until = float(data.get("hot_spring_cd_until", 0.0))
 	sim.barton_blessing = bool(data.get("barton_blessing", false))
+	sim.active_auction = {}
+	sim.auctions_won = int(data.get("auctions_won", 0))
+	sim.pits_cleared = int(data.get("pits_cleared", 0))
+	sim.reputation = int(data.get("reputation", 0))
+	sim.last_festival_day = int(data.get("last_festival_day", 0))
+	if data.has("life_values") and typeof(data["life_values"]) == TYPE_DICTIONARY:
+		sim.life_values = {
+			"righteous": int(data["life_values"].get("righteous", 0)),
+			"tycoon": int(data["life_values"].get("tycoon", 0)),
+			"warmth": int(data["life_values"].get("warmth", 0)),
+		}
+	else:
+		sim.life_values = {"righteous": 0, "tycoon": 0, "warmth": 0}
+	if data.has("tidal_pits") and typeof(data["tidal_pits"]) == TYPE_ARRAY and data["tidal_pits"].size() > 0:
+		sim.tidal_pits = []
+		for tp in data["tidal_pits"]:
+			sim.tidal_pits.append({
+				"id": int(tp["id"]), "x": float(tp["x"]), "z": float(tp["z"]),
+				"y": float(tp.get("y", TerrainData.sample_height(float(tp["x"]), float(tp["z"])))),
+				"tier": String(tp.get("tier", "mud_pit")),
+				"sector": String(tp.get("sector", "home_bay")),
+				"label": String(tp.get("label", "潮汐大坑")),
+				"stages": int(tp.get("stages", 2)),
+				"stage_done": int(tp.get("stage_done", 0)),
+				"water_pct": float(tp.get("water_pct", 1.0)),
+				"looted": bool(tp.get("looted", false)),
+				"refill_after_h": float(tp.get("refill_after_h", 0.0)),
+			})
+	else:
+		sim.tidal_pits = PitForageSystem.build_initial_pits()
 	sim._init_villagers()
 	if data.has("villagers") and typeof(data["villagers"]) == TYPE_DICTIONARY:
 		for vid in data["villagers"].keys():

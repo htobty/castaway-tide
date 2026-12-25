@@ -192,6 +192,8 @@ uniform float tide_height = 0.0;
 uniform float time_sec = 0.0;
 uniform float is_typhoon = 0.0;
 uniform float is_sunset = 0.0;
+uniform vec3 season_tint = vec3(1.0, 1.0, 1.0);
+uniform float season_sat = 1.0;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(234.34, 435.345));
@@ -288,8 +290,10 @@ void fragment() {
 		base_c = mix(base_c, base_c * 0.72, crack * is_rock * 0.45);
 		base_c += (grain - 0.5) * 0.07 * is_rock;
 
-		// Apply directional hillshade + cloud dapple + golden sunlight warmth
+		// Apply directional hillshade + cloud dapple + golden sunlight warmth + seasonal palette
 		vec3 lit = base_c * sh * mix(dapple, 0.95, is_typhoon);
+		float luma = dot(lit, vec3(0.299, 0.587, 0.114));
+		lit = mix(vec3(luma), lit, season_sat) * season_tint;
 		lit *= mix(vec3(1.03, 1.01, 0.96), vec3(0.84, 0.90, 0.95), is_typhoon);
 		lit = mix(lit, lit * vec3(1.12, 0.96, 0.82), is_sunset * 0.55);
 
@@ -321,6 +325,8 @@ void fragment() {
 	_island_mat.set_shader_parameter("time_sec", 0.0)
 	_island_mat.set_shader_parameter("is_typhoon", 0.0)
 	_island_mat.set_shader_parameter("is_sunset", 0.0)
+	_island_mat.set_shader_parameter("season_tint", Vector3(1.0, 1.0, 1.0))
+	_island_mat.set_shader_parameter("season_sat", 1.0)
 
 	_island_sprite = Sprite2D.new()
 	_island_sprite.name = "IslandTerrainSprite"
@@ -361,6 +367,9 @@ func _process(delta: float) -> void:
 		var typh: float = 1.0 if sim.weather == "Typhoon" else 0.0
 		var night: float = 1.0 if sim.is_night() else 0.0
 		var sunset: float = clampf((0.40 - sim.sun_elev_norm()) / 0.40, 0.0, 1.0) if not sim.is_night() else 0.0
+		var svis: Dictionary = CalendarFestivalSystem.get_season_visual(sim.day)
+		var scol: Color = svis.get("tint", Color.WHITE)
+		var ssat: float = float(svis.get("sat", 1.0))
 		if _ocean_mat != null:
 			_ocean_mat.set_shader_parameter("time_sec", anim_time)
 			_ocean_mat.set_shader_parameter("is_typhoon", typh)
@@ -371,6 +380,8 @@ func _process(delta: float) -> void:
 			_island_mat.set_shader_parameter("time_sec", anim_time)
 			_island_mat.set_shader_parameter("is_typhoon", typh)
 			_island_mat.set_shader_parameter("is_sunset", sunset)
+			_island_mat.set_shader_parameter("season_tint", Vector3(scol.r, scol.g, scol.b))
+			_island_mat.set_shader_parameter("season_sat", ssat)
 
 
 func draw_surface_overlay(target: Node2D) -> void:

@@ -191,6 +191,8 @@ func _draw() -> void:
 			_draw_hot_spring()
 		"village_board":
 			_draw_village_board()
+		"tidal_pit":
+			_draw_tidal_pit()
 
 
 func _draw_resource_node() -> void:
@@ -1011,3 +1013,56 @@ func _draw_decor() -> void:
 		"basalt":
 			_draw_soft_shadow(1.35 * sc, 0.72 * sc, Vector2.ZERO, 0.28)
 			_draw_sprite("decor_basalt", 2.30 * sc, 0.88, Vector2.ZERO, flip)
+
+
+func _draw_tidal_pit() -> void:
+	var looted: bool = bool(data.get("looted", false))
+	var water_pct: float = float(data.get("water_pct", 1.0))
+	var st_done: int = int(data.get("stage_done", 0))
+	var st_tot: int = maxi(1, int(data.get("stages", 2)))
+	var tier_id: String = String(data.get("tier", "mud_pit"))
+	var seed_v: float = float(data.get("id", 1)) * 1.37
+	var exposed: bool = PitForageSystem.is_pit_exposed(data, sim)
+
+	if looted:
+		_draw_sprite("tidal_pit_drained", 2.9, 0.72, Vector2.ZERO, false, 0.0, Color(0.84, 0.84, 0.82, 0.56))
+		return
+
+	var pit_spr: String = "tidal_pit_full" if water_pct > 0.45 else "tidal_pit_drained"
+	var draw_h: float = 3.2 if tier_id == "mud_pit" else (3.5 if tier_id == "reef_pit" else 3.85)
+	_draw_soft_shadow(1.85, 1.0, Vector2(0.0, 0.1 * S), 0.22)
+	_draw_sprite(pit_spr, draw_h, 0.72, Vector2.ZERO, false)
+
+	if exposed:
+		var pulse: float = 0.5 + 0.5 * sin(anim_time * 3.4 + seed_v)
+		var ring_col: Color = Color(1.0, 0.84, 0.32, 0.72 * (0.65 + 0.35 * pulse)) if tier_id == "wreck_pit" else (Color(0.36, 0.94, 0.90, 0.76 * (0.65 + 0.35 * pulse)) if tier_id == "reef_pit" else Color(1.0, 0.88, 0.44, 0.68 * (0.65 + 0.35 * pulse)))
+		_draw_ring(1.95 + pulse * 0.25, ring_col, 2.5)
+		_draw_radial_glow(Vector2(0.0, -0.35 * S), 2.3 * S, Color(ring_col.r, ring_col.g, ring_col.b, 0.075 * pulse), 10)
+		# Bubbling fish/crab activity inside the pit!
+		for b_i in range(4):
+			var bp: float = fmod(anim_time * 1.35 + seed_v + float(b_i) * 0.25, 1.0)
+			var bx: float = cos(float(b_i) * 1.7 + anim_time * 1.4) * 20.0
+			var by: float = -6.0 - bp * 20.0
+			draw_circle(Vector2(bx, by), 2.4 + (1.0 - bp) * 2.2, Color(0.92, 0.99, 1.0, (1.0 - bp) * 0.82))
+
+		# Show pump working next to the pit if player started draining or owns a pump
+		var pump_lv: int = PitForageSystem.get_player_pump_tier(sim)
+		if st_done > 0 and pump_lv > 0:
+			var p_spr: String = "water_pump_lv2" if pump_lv >= 2 else "water_pump_lv1"
+			var vib: float = sin(anim_time * 28.0) * 1.8
+			_draw_sprite(p_spr, 1.45, 0.88, Vector2(1.55 * S, -0.15 * S + vib), false)
+
+		# Subtle distant callout badge when approaching (hidden < 5.0m so it never overlaps the floating [E] prompt!)
+		var pp: Vector2 = Vector2(float(data.get("x", 0.0)), float(data.get("z", 0.0)))
+		var dp: float = sim.player_pos.distance_to(pp)
+		if dp >= 5.0 and dp < 20.0:
+			var label_txt: String = ("◆ 抽水 %d/%d" % [st_done, st_tot]) if st_done > 0 else "◆ 潮汐大坑"
+			var fb: Font = UITheme.get_serif_bold()
+			var tw: float = fb.get_string_size(label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+			var bw: float = tw + 18.0
+			var by: float = -2.35 * S - sin(anim_time * 3.0 + seed_v) * 3.0
+			var rect_b: Rect2 = Rect2(Vector2(-bw * 0.5, by - 12.0), Vector2(bw, 22.0))
+			draw_rect(rect_b, Color(0.99, 0.96, 0.88, 0.92), true)
+			draw_rect(rect_b, Color("#C48A30"), false, 1.6)
+			draw_string(fb, Vector2(-tw * 0.5, by + 3.5), label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#4A2E14"))
+

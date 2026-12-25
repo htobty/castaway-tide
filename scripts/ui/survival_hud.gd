@@ -40,6 +40,10 @@ signal villager_talk_requested(vid: String)
 signal villager_gift_requested(vid: String, item_id: String)
 signal villager_quest_requested(vid: String)
 signal villager_service_requested(vid: String)
+signal auction_open_requested
+signal auction_tactic_requested(move_id: String)
+signal auction_accept_requested
+signal festival_claim_requested
 
 var sim: IslandSimulation
 var font: Font
@@ -169,6 +173,17 @@ var _v_custom_dialogue: String = ""
 
 var _villagers_modal: ColorRect
 var _villagers_grid: GridContainer
+
+var _auction_modal: ColorRect
+var _auc_item_tr: TextureRect
+var _auc_item_lbl: Label
+var _auc_price_lbl: Label
+var _auc_round_lbl: Label
+var _auc_jin_lbl: Label
+var _auc_haiwei_lbl: Label
+var _auc_barrage_box: VBoxContainer
+var _auc_moves_box: HBoxContainer
+var _auc_accept_btn: Button
 
 var _save_modal: ColorRect
 var _save_box: VBoxContainer
@@ -489,6 +504,7 @@ func _build_ui() -> void:
 	_build_story_modal()
 	_build_villager_modal()
 	_build_villagers_modal()
+	_build_auction_modal()
 	_build_save_modal()
 	_build_end_modal()
 	_build_title_overlay()
@@ -1214,9 +1230,10 @@ func refresh_villager_modal(vid: String) -> void:
 
 	var svc_lbl: String = String(vdef.get("service_label", ""))
 	if not svc_lbl.is_empty():
-		var svc_b: Button = _make_button(svc_lbl, "wood", func() -> void:
+		var svc_var: String = "amber" if (String(vdef.get("service", "")) == "open_auction" and sim.has_auctionable_treasure()) else "wood"
+		var svc_b: Button = _make_button(svc_lbl, svc_var, func() -> void:
 			villager_service_requested.emit(vid_cap)
-		, Vector2(104, 34), 12, 12, 4)
+		, Vector2(108, 34), 12, 12, 4)
 		_v_actions_box.add_child(svc_b)
 
 	_v_actions_box.add_child(_make_button("关闭", "pill", func() -> void: close_all_modals(), Vector2(72, 34), 12, 12, 4))
@@ -1573,17 +1590,17 @@ func _build_title_overlay() -> void:
 	conch_tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	eyebrow_h.add_child(conch_tr)
 	var sub_lbl: Label = Label.new()
-	sub_lbl.text = "CASTAWAY TIDE  ·  HARBOR & REEF STORIES"
-	sub_lbl.add_theme_font_override("font", font_num_bold)
+	sub_lbl.text = "QIANG'S COASTAL LIFE  ·  十年渔港逆袭物语"
+	sub_lbl.add_theme_font_override("font", font_serif_bold)
 	sub_lbl.add_theme_font_size_override("font_size", 11)
 	sub_lbl.add_theme_color_override("font_color", Color("#786B5B"))
 	eyebrow_h.add_child(sub_lbl)
 	col.add_child(eyebrow_h)
 
 	var title_lbl: Label = Label.new()
-	title_lbl.text = "潮 汐 孤 岛 · 渔 港 物 语"
+	title_lbl.text = "强 哥 的 一 生"
 	title_lbl.add_theme_font_override("font", UITheme.get_serif_display())
-	title_lbl.add_theme_font_size_override("font_size", 50)
+	title_lbl.add_theme_font_size_override("font_size", 54)
 	title_lbl.add_theme_color_override("font_color", Color("#26201A"))
 	col.add_child(title_lbl)
 
@@ -1594,7 +1611,7 @@ func _build_title_overlay() -> void:
 	col.add_child(rule_bar)
 
 	var tagline_lbl: Label = Label.new()
-	tagline_lbl.text = "退潮赶海 · 扬帆打鱼 · 鲜味料理与群岛开拓"
+	tagline_lbl.text = "潮起十年渔港梦 · 盘坑盲盒 · 码头竞价 · 四季人生"
 	tagline_lbl.add_theme_font_override("font", font_serif_reg)
 	tagline_lbl.add_theme_font_size_override("font_size", 14)
 	tagline_lbl.add_theme_color_override("font_color", Color("#5C5145"))
@@ -1636,7 +1653,7 @@ func _build_title_overlay() -> void:
 	, Vector2(264, 46), 15, 22, 8)
 	menu_v.add_child(_title_continue_btn)
 
-	_title_new_btn = _make_button("新的海岛旅途", "wood", func() -> void:
+	_title_new_btn = _make_button("开启强哥的渔村人生", "wood", func() -> void:
 		set_title_visible(false)
 		start_game_requested.emit()
 	, Vector2(264, 42), 14, 22, 7)
@@ -2137,11 +2154,13 @@ func close_all_modals() -> void:
 		_villager_modal.visible = false
 	if _villagers_modal != null:
 		_villagers_modal.visible = false
+	if _auction_modal != null:
+		_auction_modal.visible = false
 	toggle_audio_popover(0)
 
 
 func is_any_modal_open() -> bool:
-	return _inv_modal.visible or _build_modal.visible or _handbook_modal.visible or _merchant_modal.visible or _fleet_modal.visible or _cabin_modal.visible or _event_modal.visible or _story_modal.visible or _save_modal.visible or (_villager_modal != null and _villager_modal.visible) or (_villagers_modal != null and _villagers_modal.visible)
+	return _inv_modal.visible or _build_modal.visible or _handbook_modal.visible or _merchant_modal.visible or _fleet_modal.visible or _cabin_modal.visible or _event_modal.visible or _story_modal.visible or _save_modal.visible or (_villager_modal != null and _villager_modal.visible) or (_villagers_modal != null and _villagers_modal.visible) or (_auction_modal != null and _auction_modal.visible)
 
 
 func toggle_modal(which: String) -> void:
@@ -2189,6 +2208,8 @@ func toggle_modal(which: String) -> void:
 			target = _save_modal
 		"villagers":
 			target = _villagers_modal
+		"auction":
+			target = _auction_modal
 	if target == null:
 		return
 	var opening: bool = not target.visible
@@ -2223,6 +2244,240 @@ func toggle_modal(which: String) -> void:
 				refresh_save_modal()
 			"villagers":
 				refresh_villagers_directory()
+			"auction":
+				refresh_auction_modal()
+
+
+func _build_auction_modal() -> void:
+	var m: Dictionary = _create_modal_backdrop("东南码头 · 珍品现场竞价", 840, 504, "portrait_npc_haiwei")
+	_auction_modal = m["backdrop"]
+	var body: VBoxContainer = m["body"]
+	body.add_theme_constant_override("separation", 8)
+
+	# 3-Column Confrontation Stage: Jin (Left) vs Item Showcase (Center) vs Haiwei (Right)
+	var stage: HBoxContainer = HBoxContainer.new()
+	stage.add_theme_constant_override("separation", 12)
+	body.add_child(stage)
+
+	# Left: Da Jinlian (Lowball Fish Broker)
+	var jin_card: PanelContainer = PanelContainer.new()
+	jin_card.custom_minimum_size = Vector2(240, 206)
+	jin_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	jin_card.add_theme_stylebox_override("panel", UITheme.parchment_card("normal", 12, 10))
+	var jin_v: VBoxContainer = VBoxContainer.new()
+	jin_v.add_theme_constant_override("separation", 6)
+	var jin_hdr: HBoxContainer = HBoxContainer.new()
+	jin_hdr.add_theme_constant_override("separation", 8)
+	var jin_tr: TextureRect = TextureRect.new()
+	jin_tr.texture = SpriteLibrary.get_tex("portrait_npc_jin")
+	jin_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	jin_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	jin_tr.custom_minimum_size = Vector2(54, 54)
+	jin_hdr.add_child(jin_tr)
+	var jin_meta: VBoxContainer = VBoxContainer.new()
+	jin_meta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var jin_nm: Label = Label.new()
+	jin_nm.text = "大金链"
+	jin_nm.add_theme_font_override("font", font_serif_bold)
+	jin_nm.add_theme_font_size_override("font_size", 15)
+	jin_nm.add_theme_color_override("font_color", Color("#9B4228"))
+	jin_meta.add_child(jin_nm)
+	var jin_sub: Label = Label.new()
+	jin_sub.text = "势利表哥 · 压价鱼贩"
+	jin_sub.add_theme_font_override("font", font_serif_reg)
+	jin_sub.add_theme_font_size_override("font_size", 11)
+	jin_sub.add_theme_color_override("font_color", UITheme.INK_MUTED)
+	jin_meta.add_child(jin_sub)
+	jin_hdr.add_child(jin_meta)
+	jin_v.add_child(jin_hdr)
+	_auc_jin_lbl = Label.new()
+	_auc_jin_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_auc_jin_lbl.add_theme_font_override("font", font_serif_reg)
+	_auc_jin_lbl.add_theme_font_size_override("font_size", 12)
+	_auc_jin_lbl.add_theme_color_override("font_color", UITheme.INK_BODY)
+	_auc_jin_lbl.add_theme_constant_override("line_spacing", 3)
+	jin_v.add_child(_auc_jin_lbl)
+	jin_card.add_child(jin_v)
+	stage.add_child(jin_card)
+
+	# Center: Rare Catch Pedestal & Live Highest Bid Counter
+	var mid_card: PanelContainer = PanelContainer.new()
+	mid_card.custom_minimum_size = Vector2(248, 206)
+	mid_card.add_theme_stylebox_override("panel", UITheme.parchment_card("gold", 14, 10))
+	var mid_v: VBoxContainer = VBoxContainer.new()
+	mid_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid_v.add_theme_constant_override("separation", 5)
+	_auc_item_tr = TextureRect.new()
+	_auc_item_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_auc_item_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_auc_item_tr.custom_minimum_size = Vector2(72, 72)
+	_auc_item_tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mid_v.add_child(_auc_item_tr)
+	_auc_item_lbl = Label.new()
+	_auc_item_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_auc_item_lbl.add_theme_font_override("font", font_serif_bold)
+	_auc_item_lbl.add_theme_font_size_override("font_size", 15)
+	_auc_item_lbl.add_theme_color_override("font_color", UITheme.INK_DARK)
+	mid_v.add_child(_auc_item_lbl)
+	_auc_price_lbl = Label.new()
+	_auc_price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_auc_price_lbl.add_theme_font_override("font", font_serif_bold)
+	_auc_price_lbl.add_theme_font_size_override("font_size", 18)
+	_auc_price_lbl.add_theme_color_override("font_color", Color("#9B5812"))
+	mid_v.add_child(_auc_price_lbl)
+	_auc_round_lbl = Label.new()
+	_auc_round_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_auc_round_lbl.add_theme_font_override("font", font_num_bold)
+	_auc_round_lbl.add_theme_font_size_override("font_size", 11)
+	_auc_round_lbl.add_theme_color_override("font_color", UITheme.INK_SEA)
+	mid_v.add_child(_auc_round_lbl)
+	mid_card.add_child(mid_v)
+	stage.add_child(mid_card)
+
+	# Right: Sister Haiwei (Generous Seafood House Boss)
+	var hw_card: PanelContainer = PanelContainer.new()
+	hw_card.custom_minimum_size = Vector2(240, 206)
+	hw_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hw_card.add_theme_stylebox_override("panel", UITheme.parchment_card("teal", 12, 10))
+	var hw_v: VBoxContainer = VBoxContainer.new()
+	hw_v.add_theme_constant_override("separation", 6)
+	var hw_hdr: HBoxContainer = HBoxContainer.new()
+	hw_hdr.add_theme_constant_override("separation", 8)
+	var hw_tr: TextureRect = TextureRect.new()
+	hw_tr.texture = SpriteLibrary.get_tex("portrait_npc_haiwei")
+	hw_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hw_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hw_tr.custom_minimum_size = Vector2(54, 54)
+	hw_hdr.add_child(hw_tr)
+	var hw_meta: VBoxContainer = VBoxContainer.new()
+	hw_meta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var hw_nm: Label = Label.new()
+	hw_nm.text = "海味姐"
+	hw_nm.add_theme_font_override("font", font_serif_bold)
+	hw_nm.add_theme_font_size_override("font_size", 15)
+	hw_nm.add_theme_color_override("font_color", UITheme.INK_SEA)
+	hw_meta.add_child(hw_nm)
+	var hw_sub: Label = Label.new()
+	hw_sub.text = "海味楼掌柜 · 高价识货"
+	hw_sub.add_theme_font_override("font", font_serif_reg)
+	hw_sub.add_theme_font_size_override("font_size", 11)
+	hw_sub.add_theme_color_override("font_color", UITheme.INK_MUTED)
+	hw_meta.add_child(hw_sub)
+	hw_hdr.add_child(hw_meta)
+	hw_v.add_child(hw_hdr)
+	_auc_haiwei_lbl = Label.new()
+	_auc_haiwei_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_auc_haiwei_lbl.add_theme_font_override("font", font_serif_reg)
+	_auc_haiwei_lbl.add_theme_font_size_override("font_size", 12)
+	_auc_haiwei_lbl.add_theme_color_override("font_color", UITheme.INK_BODY)
+	_auc_haiwei_lbl.add_theme_constant_override("line_spacing", 3)
+	hw_v.add_child(_auc_haiwei_lbl)
+	hw_card.add_child(hw_v)
+	stage.add_child(hw_card)
+
+	# Middle: Fixed-height Live Dock Crowd Barrage Strip (latest 3 lines -> zero layout shift!)
+	var brg_card: PanelContainer = PanelContainer.new()
+	brg_card.custom_minimum_size = Vector2(0, 74)
+	brg_card.clip_contents = true
+	brg_card.add_theme_stylebox_override("panel", UITheme.parchment_card("normal", 14, 7))
+	_auc_barrage_box = VBoxContainer.new()
+	_auc_barrage_box.add_theme_constant_override("separation", 3)
+	brg_card.add_child(_auc_barrage_box)
+	body.add_child(brg_card)
+
+	# Bottom: 3 Tactical Counter-Moves + Hammer Accept Button
+	var move_hdr: Label = Label.new()
+	move_hdr.text = "亮出绝活反击压价（最多三轮，每次抬价 + 赚声望）"
+	move_hdr.add_theme_font_override("font", font_serif_bold)
+	move_hdr.add_theme_font_size_override("font_size", 12)
+	move_hdr.add_theme_color_override("font_color", UITheme.INK_GOLD)
+	body.add_child(move_hdr)
+
+	_auc_moves_box = HBoxContainer.new()
+	_auc_moves_box.add_theme_constant_override("separation", 10)
+	body.add_child(_auc_moves_box)
+
+	var foot: HBoxContainer = HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	foot.add_theme_constant_override("separation", 10)
+	foot.add_child(_make_button("暂不出售", "wood", func() -> void: close_all_modals(), Vector2(108, 38), 13, 14, 5))
+	_auc_accept_btn = _make_button("◆ 成交落锤！", "teal", func() -> void:
+		auction_accept_requested.emit()
+	, Vector2(210, 40), 14, 18, 6)
+	foot.add_child(_auc_accept_btn)
+	body.add_child(foot)
+
+
+func open_auction_modal() -> void:
+	if _auction_modal == null:
+		return
+	close_all_modals()
+	_auction_modal.visible = true
+	if animate_transitions:
+		_auction_modal.modulate.a = 0.0
+		create_tween().tween_property(_auction_modal, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	else:
+		_auction_modal.modulate.a = 1.0
+	refresh_auction_modal()
+
+
+func refresh_auction_modal() -> void:
+	if _auction_modal == null:
+		return
+	var auc: Dictionary = sim.active_auction
+	if auc.is_empty():
+		close_all_modals()
+		return
+	var iid: String = String(auc.get("item_id", ""))
+	var iname: String = String(auc.get("item_name", iid))
+	var base_p: int = maxi(1, int(auc.get("base_price", 100)))
+	var cur_bid: int = int(auc.get("current_bid", base_p))
+	var rnd: int = int(auc.get("round", 1))
+	var max_r: int = int(auc.get("max_rounds", 3))
+	var mult: float = float(cur_bid) / float(base_p)
+	var used: Array = auc.get("used_moves", [])
+
+	_auc_item_tr.texture = SpriteLibrary.get_item_tex(iid)
+	_auc_item_lbl.text = "%s（市价 %d 金）" % [iname, base_p]
+	_auc_price_lbl.text = "当前最高价：%d 金（%.2f×）" % [cur_bid, mult]
+	_auc_round_lbl.text = "竞价回合：%d / %d" % [mini(rnd, max_r), max_r] if rnd <= max_r else "★ 三轮竞价已达顶峰！快落锤成交！"
+	_auc_jin_lbl.text = String(auc.get("jin_line", ""))
+	_auc_haiwei_lbl.text = String(auc.get("haiwei_line", ""))
+	_auc_accept_btn.text = "◆ 成交落锤！（+%d 金）" % cur_bid
+
+	for c in _auc_barrage_box.get_children():
+		c.queue_free()
+	var brg: Array = auc.get("barrage", [])
+	var show_brg: Array = brg.slice(maxi(0, brg.size() - 3))
+	for line in show_brg:
+		var bl: Label = Label.new()
+		bl.text = "· " + String(line)
+		bl.add_theme_font_override("font", font_serif_reg)
+		bl.add_theme_font_size_override("font_size", 11)
+		bl.add_theme_color_override("font_color", UITheme.INK_SEA)
+		_auc_barrage_box.add_child(bl)
+
+	for c in _auc_moves_box.get_children():
+		c.queue_free()
+	var moves: Array = [
+		["show_live", "亮出活体重量", "amber"],
+		["call_haiwei", "请海味姐掌眼", "teal"],
+		["reveal_origin", "揭秘盘坑出处", "wood"],
+	]
+	for mv in moves:
+		var mid: String = String(mv[0])
+		var mtitle: String = String(mv[1])
+		var mvar: String = String(mv[2])
+		var is_used: bool = (mid in used) or (rnd > max_r)
+		var btn: Button = _make_button(("✓ " + mtitle) if (mid in used) else mtitle, "wood" if is_used else mvar, func() -> void:
+			auction_tactic_requested.emit(mid)
+		, Vector2(0, 36), 13, 12, 5)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.disabled = is_used
+		if is_used:
+			btn.add_theme_stylebox_override("disabled", UITheme.make_flat(Color("#ECE6DA"), Color("#C9BEA9"), 1, 12, 12.0, 12.0, 5.0, 5.0))
+			btn.add_theme_color_override("font_disabled_color", Color("#6A5E50"))
+		_auc_moves_box.add_child(btn)
 
 
 func _add_cost_chip(parent: HBoxContainer, tex: Texture2D, txt: String, ok: bool) -> void:
@@ -2707,6 +2962,43 @@ func refresh_merchant() -> void:
 		sell_all_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hot_h.add_child(sell_all_btn)
 		_merchant_box.add_child(hot_card)
+
+		# v4.0 M1 Dock Auction Banner when carrying rare sea kings or sunken antiques
+		if sim.has_auctionable_treasure():
+			var auc_card: PanelContainer = PanelContainer.new()
+			auc_card.add_theme_stylebox_override("panel", UITheme.parchment_card("ready", 14, 9))
+			var auc_h: HBoxContainer = HBoxContainer.new()
+			auc_h.add_theme_constant_override("separation", 10)
+			auc_card.add_child(auc_h)
+			var atr: TextureRect = TextureRect.new()
+			atr.texture = SpriteLibrary.get_tex("portrait_npc_haiwei")
+			atr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			atr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			atr.custom_minimum_size = Vector2(44, 44)
+			auc_h.add_child(atr)
+			var av: VBoxContainer = VBoxContainer.new()
+			av.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			av.add_theme_constant_override("separation", 2)
+			var at_l: Label = Label.new()
+			at_l.text = "海味姐：强哥！你包里有稀世海王/古董盲盒，别贱卖，来码头开拍！"
+			at_l.add_theme_font_override("font", font_serif_bold)
+			at_l.add_theme_font_size_override("font_size", 13)
+			at_l.add_theme_color_override("font_color", UITheme.INK_GOOD)
+			av.add_child(at_l)
+			var as_l: Label = Label.new()
+			as_l.text = "三轮亮货竞价打脸大金链 · 最高可拍出 2.25× 市价 + 渔港声望！"
+			as_l.add_theme_font_override("font", font_serif_reg)
+			as_l.add_theme_font_size_override("font_size", 11)
+			as_l.add_theme_color_override("font_color", UITheme.INK_BODY)
+			av.add_child(as_l)
+			auc_h.add_child(av)
+			var auc_btn: Button = _make_button("◆ 珍品现场竞价", "amber", func() -> void:
+				auction_open_requested.emit()
+			, Vector2(142, 38), 13, 12, 5)
+			auc_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			auc_h.add_child(auc_btn)
+			_merchant_box.add_child(auc_card)
 
 		# Daily Harbor Orders Bounty Board (3 fresh orders/day + 50g full-sweep bonus!)
 		if not sim.daily_orders.is_empty():
@@ -3347,20 +3639,69 @@ func refresh_handbook() -> void:
 	var prog: Dictionary = StoryManager.get_story_progress(sim)
 	var hdr_card: PanelContainer = PanelContainer.new()
 	hdr_card.add_theme_stylebox_override("panel", UITheme.parchment_card("teal", 14, 9))
+	var hdr_v: VBoxContainer = VBoxContainer.new()
+	hdr_v.add_theme_constant_override("separation", 4)
 	var hdr_l: Label = Label.new()
-	hdr_l.text = "《未寄出的海风信》   章节 %d / %d   ·   潮汐回声 %d / %d   ·   阿橘亲密度 %d" % [
+	hdr_l.text = "《强哥的一生 · 破浪少年》  章节 %d / %d   ·   潮汐回声 %d / %d   ·   盘坑 %d 次   ·   竞价 %d 胜" % [
 		int(prog["chapter"]), int(prog["total_chapters"]),
 		int(prog["echoes_found"]), int(prog["total_echoes"]),
-		int(sim.cat_state.get("affinity", 1))
+		sim.pits_cleared, sim.auctions_won
 	]
 	hdr_l.add_theme_font_override("font", font_serif_bold)
 	hdr_l.add_theme_font_size_override("font_size", 13)
 	hdr_l.add_theme_color_override("font_color", UITheme.INK_DARK)
-	hdr_card.add_child(hdr_l)
+	hdr_v.add_child(hdr_l)
+
+	var lv: Dictionary = sim.life_values
+	var val_l: Label = Label.new()
+	val_l.text = "人生底色：守义初心 %d   ·   商海魄力 %d   ·   烟火温情 %d   ·   渔港声望 %d" % [
+		int(lv.get("righteous", 0)), int(lv.get("tycoon", 0)), int(lv.get("warmth", 0)), sim.reputation
+	]
+	val_l.add_theme_font_override("font", font_serif_reg)
+	val_l.add_theme_font_size_override("font_size", 12)
+	val_l.add_theme_color_override("font_color", UITheme.INK_SEA)
+	hdr_v.add_child(val_l)
+	hdr_card.add_child(hdr_v)
 	_handbook_box.add_child(hdr_card)
 
+	# 4-Season Calendar & Festival Card
+	var cal_info: Dictionary = sim.get_calendar_info()
+	var s_id: String = String(cal_info.get("season_id", "Spring"))
+	var fest_today: Dictionary = cal_info.get("festival_today", {})
+	var cal_card: PanelContainer = PanelContainer.new()
+	cal_card.add_theme_stylebox_override("panel", UITheme.parchment_card("gold" if not fest_today.is_empty() else "normal", 14, 9))
+	var cal_h: HBoxContainer = HBoxContainer.new()
+	cal_h.add_theme_constant_override("separation", 10)
+	var cal_v: VBoxContainer = VBoxContainer.new()
+	cal_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cal_v.add_theme_constant_override("separation", 3)
+	var cal_t: Label = Label.new()
+	cal_t.text = "四季年历 · %s" % String(cal_info.get("long", ""))
+	cal_t.add_theme_font_override("font", font_serif_bold)
+	cal_t.add_theme_font_size_override("font_size", 13)
+	cal_t.add_theme_color_override("font_color", UITheme.INK_GOLD)
+	cal_v.add_child(cal_t)
+	var cal_b: Label = Label.new()
+	cal_b.text = "时令加成：%s" % String(CalendarFestivalSystem.SEASON_BONUS_DESC.get(s_id, ""))
+	cal_b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cal_b.add_theme_font_override("font", font_serif_reg)
+	cal_b.add_theme_font_size_override("font_size", 12)
+	cal_b.add_theme_color_override("font_color", UITheme.INK_BODY)
+	cal_v.add_child(cal_b)
+	cal_h.add_child(cal_v)
+	if not fest_today.is_empty():
+		var claimed: bool = (sim.last_festival_day >= sim.day)
+		var fbtn: Button = _make_button("✓ 今日庆典已参与" if claimed else ("★ 参与「%s」" % String(fest_today["name"])), "wood" if claimed else "amber", func() -> void:
+			festival_claim_requested.emit()
+		, Vector2(156, 36), 12, 12, 4)
+		fbtn.disabled = claimed
+		fbtn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		cal_h.add_child(fbtn)
+	cal_card.add_child(cal_h)
+	_handbook_box.add_child(cal_card)
+
 	var sec1: Label = Label.new()
-	sec1.text = "主线章节"
+	sec1.text = "主线章节（第一幕 · 破浪少年）"
 	sec1.add_theme_font_override("font", font_serif_bold)
 	sec1.add_theme_font_size_override("font_size", 14)
 	sec1.add_theme_color_override("font_color", UITheme.INK_GOLD)
@@ -3842,8 +4183,9 @@ func refresh_hud(is_muted: bool, build_mode: bool, build_type: String, ghost_che
 						_end_closing_lbl.text = "潮汐暂歇于此，但你的漂流日记已留给下一段旅程。"
 					_btn_sandbox.visible = false
 			var pros_e: Dictionary = sim.get_harbor_prosperity()
-			_end_stats.text = "[center]第 [b]%d[/b] 天   ·   繁荣 [b]%s[/b]   ·   据点 [b]%d/4[/b]   ·   图鉴 [b]%d/9[/b]   ·   结局 [b]%d/4[/b][/center]" % [
-				sim.day, String(pros_e["title"]), sim.outposts.size(), sim.seafood_caught.size(), ecnt
+			_end_stats.text = "[center]%s   ·   繁荣 [b]%s[/b]   ·   声望 [b]%d[/b]   ·   图鉴 [b]%d/%d[/b]   ·   结局 [b]%d/4[/b][/center]" % [
+				CalendarFestivalSystem.format_date_compact(sim.day), String(pros_e["title"]), sim.reputation,
+				sim.seafood_caught.size(), ItemDatabase.SEAFOOD_CODEX_IDS.size(), ecnt
 			]
 			_populate_ending_badges(_end_badges_box, unlocked, true)
 	else:

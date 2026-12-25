@@ -16,8 +16,8 @@ func _assert_true(cond: bool, name: String) -> void:
 func _initialize() -> void:
 	# 1. Database counts
 	_assert_true(
-		ItemDatabase.ITEMS.size() == 48 and ItemDatabase.RECIPES.size() == 20 and ItemDatabase.BUILDINGS.size() == 21,
-		"ItemDatabase contains 48 items, 20 recipes, 21 buildings"
+		ItemDatabase.ITEMS.size() == 59 and ItemDatabase.RECIPES.size() == 20 and ItemDatabase.BUILDINGS.size() == 21,
+		"ItemDatabase contains 59 items, 20 recipes, 21 buildings"
 	)
 
 	# 2. Tag crafting priority (Vine over NylonRope)
@@ -151,7 +151,7 @@ func _initialize() -> void:
 	sim.player_pos = Vector2(10.0, -10.0)
 	sim.try_place_building("TimberHut", Vector2(10.0, -10.0))
 	sim.try_place_building("Campfire", Vector2(13.0, -10.0))
-	for _step in range(180):
+	for _step in range(300):
 		sim.time_scale = 5.0
 		sim.tick(1.6)
 		if float(sim.vitals["hyd"]) < 55.0:
@@ -207,11 +207,12 @@ func _initialize() -> void:
 		sim.harvest_node(int(palm_node["id"]))
 	var depleted: bool = int(palm_node["ch"]) == 0
 	sim.time_scale = 5.0
+	var sec_per_h22: float = IslandSimulation.REAL_SECONDS_PER_DAY / 24.0
 	for _t in range(45):
-		sim.tick(1.0)
+		sim.tick((22.5 / 45.0) * sec_per_h22 / 5.0)
 	var still_stump: bool = int(palm_node["ch"]) == 0
 	for _t in range(60):
-		sim.tick(1.0)
+		sim.tick((30.0 / 60.0) * sec_per_h22 / 5.0)
 	_assert_true(depleted and still_stump and int(palm_node["ch"]) == int(palm_node["max_ch"]), "Depleted PalmTree stays stump at 22.5h and regrows naturally after 48h")
 
 	# 23. Hotbar use_item consumes item and updates vitals
@@ -361,9 +362,12 @@ func _initialize() -> void:
 	)
 
 	# 37. Resolving story choice clears active_story, appends story_log, and awards gift
+	var ch1_gift: String = String(StoryManager.get_chapter(1)["choices"][0].get("gift_item", ""))
+	var ch1_amt: int = int(StoryManager.get_chapter(1)["choices"][0].get("gift_amt", 1))
 	var ch_res: Dictionary = sim.resolve_story_choice(0)
 	_assert_true(
-		bool(ch_res["ok"]) and sim.active_story.is_empty() and sim.story_log.size() >= 2 and sim.count_item("WildBerry") >= 2,
+		bool(ch_res["ok"]) and sim.active_story.is_empty() and sim.story_log.size() >= 2
+		and (ch1_gift.is_empty() or sim.count_item(ch1_gift) >= ch1_amt),
 		"Story choice resolution clears modal, logs chapter summary, and grants gift"
 	)
 
@@ -2281,13 +2285,13 @@ func _initialize() -> void:
 	var s135_c: IslandSimulation = IslandSimulation.new(1352)
 	var ok135_leg: bool = SaveManager.deserialize_sim(s135_c, leg135)
 	_assert_true(
-		ok135 and int(ser135["version"]) == 13
+		ok135 and int(ser135["version"]) >= 13
 		and int(s135_b.villagers["villager_xiyue"]["pts"]) == 48
 		and bool(s135_b.villagers["villager_xiyue"]["quest_done"])
 		and is_equal_approx(s135_b.hot_spring_cd_until, 14.5)
 		and s135_b.barton_blessing
-		and ok135_leg and s135_c.villagers.size() == 6 and not s135_c.barton_blessing,
-		"SaveManager v13 round-trips villagers, hot spring cooldown, barton_blessing & migrates v12 saves cleanly"
+		and ok135_leg and s135_c.villagers.size() == VillagerDatabase.VILLAGERS.size() and not s135_c.barton_blessing,
+		"SaveManager v13+ round-trips villagers, hot spring cooldown, barton_blessing & migrates v12 saves cleanly"
 	)
 
 	# 136. All 14 new v3.0 sprites & portraits load non-null
@@ -2302,6 +2306,356 @@ func _initialize() -> void:
 		if SpriteLibrary.get_tex(String(vk3)) == null:
 			missing_v3.append(vk3)
 	_assert_true(missing_v3.is_empty(), "All %d v3.0 villager & spring sprites load cleanly (missing=%s)" % [v3_keys.size(), str(missing_v3)])
+
+	# 137. CalendarFestivalSystem 4-season x 14-day year/season/day boundaries
+	_assert_true(
+		CalendarFestivalSystem.get_year(1) == 1 and CalendarFestivalSystem.get_season_id(1) == "Spring" and CalendarFestivalSystem.get_day_of_season(1) == 1
+		and CalendarFestivalSystem.get_season_id(15) == "Summer" and CalendarFestivalSystem.get_day_of_season(15) == 1
+		and CalendarFestivalSystem.get_season_id(29) == "Autumn" and CalendarFestivalSystem.get_day_of_season(29) == 1
+		and CalendarFestivalSystem.get_season_id(43) == "Winter" and CalendarFestivalSystem.get_day_of_season(43) == 1
+		and CalendarFestivalSystem.get_year(57) == 2 and CalendarFestivalSystem.get_season_id(57) == "Spring" and CalendarFestivalSystem.get_day_of_season(57) == 1
+		and CalendarFestivalSystem.format_date_compact(1) == "第1年 · 春1日",
+		"CalendarFestivalSystem computes 4 seasons x 14 days/season across multi-year boundaries accurately"
+	)
+
+	# 138. All 8 festivals lookup and upcoming countdown horizon
+	var fest_days: Array = [6, 13, 20, 27, 34, 41, 48, 55]
+	var all_fests_ok: bool = CalendarFestivalSystem.FESTIVALS.size() == 8
+	for fd in fest_days:
+		if CalendarFestivalSystem.get_festival_for_day(int(fd)).is_empty():
+			all_fests_ok = false
+	var up4: Dictionary = CalendarFestivalSystem.get_upcoming_festival(4, 2)
+	var up6: Dictionary = CalendarFestivalSystem.get_upcoming_festival(6, 2)
+	var up1: Dictionary = CalendarFestivalSystem.get_upcoming_festival(1, 2)
+	_assert_true(
+		all_fests_ok and int(up4.get("days_until", -1)) == 2 and String(up4.get("id", "")) == "spring_opening"
+		and int(up6.get("days_until", -1)) == 0 and up1.is_empty(),
+		"All 8 seasonal festivals fire on Day 6 & Day 13 of each season with accurate 2-day countdowns"
+	)
+
+	# 139. Seasonal seafood price multipliers (without breaking Spring RazorClam baseline)
+	_assert_true(
+		is_equal_approx(CalendarFestivalSystem.get_season_price_mult("RazorClam", 1), 1.0)
+		and is_equal_approx(CalendarFestivalSystem.get_season_price_mult("CatEyeSnail", 1), 1.15)
+		and is_equal_approx(CalendarFestivalSystem.get_season_price_mult("GoldenDragonLobster", 16), 1.15)
+		and is_equal_approx(CalendarFestivalSystem.get_season_price_mult("KingCrab", 30), 1.20)
+		and is_equal_approx(CalendarFestivalSystem.get_season_price_mult("WildYellowCroaker", 30), 1.20)
+		and is_equal_approx(CalendarFestivalSystem.get_season_price_mult("GiantOyster", 45), 1.15),
+		"Seasonal price multipliers boost in-season catches while keeping Spring RazorClam at 1.0x"
+	)
+
+	# 140. Winter hot spring grants extended 12h buff vs Spring 8h buff
+	var s140: IslandSimulation = IslandSimulation.new(1400)
+	s140.unlocked_sectors["spring_isle"] = true
+	s140.day = 1
+	var hs_spr: Dictionary = s140.use_hot_spring()
+	var dur_spr: float = s140.get_buff_hours("hot_spring")
+	s140.day = 45 # Winter
+	s140.hot_spring_cd_until = 0.0
+	var hs_win: Dictionary = s140.use_hot_spring()
+	var dur_win: float = s140.get_buff_hours("hot_spring")
+	_assert_true(
+		bool(hs_spr.get("ok", false)) and absf(dur_spr - 8.0) < 0.05
+		and bool(hs_win.get("ok", false)) and absf(dur_win - 12.0) < 0.05,
+		"Azure Hot Spring grants 8h buff in Spring and extended 12h warm buff in Winter"
+	)
+
+	# 141. 5 coastal tidal pits initialized and verified walkable at low tide
+	var s141: IslandSimulation = IslandSimulation.new(1410)
+	var pits_valid: bool = s141.tidal_pits.size() == 5
+	for pit in s141.tidal_pits:
+		var ph: float = TerrainData.sample_height(float(pit["x"]), float(pit["z"]))
+		if ph < 0.15:
+			pits_valid = false
+	_assert_true(pits_valid, "All 5 coastal tidal pits initialize cleanly on walkable low-tide shore")
+
+	# 142. 2-stage mud pit draining bursts guaranteed first-pit GoldenDragonLobster jackpot
+	var s142: IslandSimulation = IslandSimulation.new(1420)
+	s142.tide_height = -0.15
+	var p1_s1: Dictionary = s142.interact_tidal_pit(1)
+	var p1_s2: Dictionary = s142.interact_tidal_pit(1)
+	_assert_true(
+		bool(p1_s1.get("ok", false)) and not bool(p1_s1.get("finished", true)) and absf(float(p1_s1.get("water_pct", 1.0)) - 0.5) < 0.05
+		and bool(p1_s2.get("ok", false)) and bool(p1_s2.get("finished", false)) and bool(p1_s2.get("first_pit", false))
+		and s142.count_item("GoldenDragonLobster") >= 1 and s142.count_item("BlueCrab") >= 2 and s142.count_item("CatEyeSnail") >= 2
+		and s142.pits_cleared == 1 and s142.reputation >= 6 and int(s142.seafood_caught.get("GoldenDragonLobster", 0)) >= 1,
+		"First mud tidal pit takes 2 drain stages and bursts guaranteed GoldenDragonLobster + BlueCrab + CatEyeSnail jackpot"
+	)
+
+	# 143. Pump tier gating on reef_pit (Lv.1) & wreck_pit (Lv.2) plus faster drain bonus
+	var s143: IslandSimulation = IslandSimulation.new(1430)
+	s143.tide_height = -0.15
+	s143.unlocked_sectors["west_mist"] = true
+	var reef_no_pump: Dictionary = s143.interact_tidal_pit(2)
+	s143.add_item("WaterPumpLv1", 1)
+	var reef_lv1: Dictionary = s143.interact_tidal_pit(2)
+	var wreck_lv1: Dictionary = s143.interact_tidal_pit(5)
+	s143.add_item("WaterPumpLv2", 1)
+	var wreck_lv2: Dictionary = s143.interact_tidal_pit(5)
+	# Lv.2 pump on Tier-0 mud_pit (id 1) drains +2 stages in a single press!
+	var mud_fast: Dictionary = s143.interact_tidal_pit(1)
+	_assert_true(
+		not bool(reef_no_pump.get("ok", false)) and bool(reef_lv1.get("ok", false))
+		and not bool(wreck_lv1.get("ok", false)) and bool(wreck_lv2.get("ok", false))
+		and bool(mud_fast.get("ok", false)) and bool(mud_fast.get("finished", false)),
+		"Reef/Wreck tidal pits enforce WaterPumpLv1/Lv2 tiers and higher-tier pumps drain lower pits faster"
+	)
+
+	# 144. Looted tidal pit refills on high tide after 16h cooldown
+	var s144: IslandSimulation = IslandSimulation.new(1440)
+	s144.tide_height = -0.15
+	s144.interact_tidal_pit(1)
+	s144.interact_tidal_pit(1)
+	var pit_looted_before: bool = bool(s144.tidal_pits[0]["looted"])
+	s144.tide_height = 0.45
+	PitForageSystem.refresh_pits_on_high_tide(s144)
+	var pit_looted_early: bool = bool(s144.tidal_pits[0]["looted"])
+	s144.total_hours += 17.0
+	PitForageSystem.refresh_pits_on_high_tide(s144)
+	var pit_refilled_after: bool = not bool(s144.tidal_pits[0]["looted"]) and int(s144.tidal_pits[0]["stage_done"]) == 0
+	_assert_true(
+		pit_looted_before and pit_looted_early and pit_refilled_after,
+		"Looted tidal pits wait 16h cooldown and automatically refill on high tide"
+	)
+
+	# 145. sell_all_raw_seafood protects rarity-3 pit kings for Dock Auction
+	var s145: IslandSimulation = IslandSimulation.new(1450)
+	s145.gold = 0
+	s145.inventory = {"Clam": 2, "CatEyeSnail": 1, "GoldenDragonLobster": 1, "KingCrab": 1}
+	var sa145: Dictionary = s145.sell_all_raw_seafood()
+	_assert_true(
+		bool(sa145.get("ok", false)) and int(sa145.get("kept_kings", 0)) == 2
+		and s145.count_item("Clam") == 0 and s145.count_item("CatEyeSnail") == 0
+		and s145.count_item("GoldenDragonLobster") == 1 and s145.count_item("KingCrab") == 1,
+		"sell_all_raw_seafood sells regular catches while protecting rarity-3 pit kings for dock auction"
+	)
+
+	# 146. get_nearest_prompt and execute_interact detect exposed tidal pit
+	var s146: IslandSimulation = IslandSimulation.new(1460)
+	s146.tide_height = -0.15
+	s146.player_pos = Vector2(15.5, -28.0)
+	var pr146: Dictionary = s146.get_nearest_prompt()
+	var ex146: Dictionary = s146.execute_interact()
+	_assert_true(
+		String(pr146.get("kind", "")) == "tidal_pit" and int(pr146.get("id", -1)) == 1
+		and bool(ex146.get("ok", false)) and int(s146.tidal_pits[0]["stage_done"]) == 1,
+		"Nearest prompt and execute_interact target exposed South Beach tidal pit cleanly"
+	)
+
+	# 147. Dock Auction starts at 0.65x Jin lowball and guards empty bags
+	var s147: IslandSimulation = IslandSimulation.new(1470)
+	var empty_auc: Dictionary = s147.start_dock_auction()
+	s147.add_item("GoldenDragonLobster", 1)
+	var start_auc: Dictionary = s147.start_dock_auction()
+	var base_p147: int = int(s147.active_auction.get("base_price", 0))
+	var bid_r1: int = int(s147.active_auction.get("current_bid", 0))
+	_assert_true(
+		not bool(empty_auc.get("ok", false)) and bool(start_auc.get("ok", false))
+		and s147.pending_ui_action == "open_auction"
+		and bid_r1 == maxi(20, int(round(float(base_p147) * 0.65)))
+		and not String(s147.active_auction.get("jin_line", "")).is_empty()
+		and not String(s147.active_auction.get("haiwei_line", "")).is_empty(),
+		"Dock Auction blocks empty bags and opens Round 1 at Jin's 0.65x lowball with confrontation dialogue"
+	)
+
+	# 148. 3 tactical bid-slap moves raise bid up to 2.25x cap and block duplicate/excess moves
+	var s148: IslandSimulation = IslandSimulation.new(1480)
+	s148.add_item("GoldenDragonLobster", 1)
+	s148.start_dock_auction()
+	var bid0_148: int = int(s148.active_auction["current_bid"])
+	var mv1_148: Dictionary = s148.auction_tactic("show_live")
+	var bid1_148: int = int(s148.active_auction["current_bid"])
+	var mvdup_148: Dictionary = s148.auction_tactic("show_live")
+	var mv2_148: Dictionary = s148.auction_tactic("call_haiwei")
+	var bid2_148: int = int(s148.active_auction["current_bid"])
+	var mv3_148: Dictionary = s148.auction_tactic("reveal_origin")
+	var bid3_148: int = int(s148.active_auction["current_bid"])
+	var cap_148: int = int(round(float(s148.active_auction["base_price"]) * 2.25))
+	_assert_true(
+		bool(mv1_148.get("ok", false)) and not bool(mvdup_148.get("ok", false))
+		and bool(mv2_148.get("ok", false)) and bool(mv3_148.get("ok", false))
+		and bid1_148 > bid0_148 and bid2_148 > bid1_148 and bid3_148 >= bid2_148 and bid3_148 <= cap_148 and s148.reputation >= 13,
+		"All 3 auction bid-slap tactics raise bid within 2.25x cap, reject duplicates, and build harbor reputation"
+	)
+
+	# 149. accept_dock_auction awards gold, reputation, tycoon value, Haiwei hearts & triggers Ch.2
+	var s149: IslandSimulation = IslandSimulation.new(1490)
+	s149.gold = 0
+	s149.add_item("GoldenDragonLobster", 1)
+	s149.start_dock_auction()
+	s149.auction_tactic("show_live")
+	s149.auction_tactic("call_haiwei")
+	var final_bid: int = int(s149.active_auction["current_bid"])
+	var acc149: Dictionary = s149.accept_dock_auction()
+	_assert_true(
+		bool(acc149.get("ok", false)) and bool(acc149.get("slapped_jin", false))
+		and s149.gold == final_bid and s149.count_item("GoldenDragonLobster") == 0
+		and s149.auctions_won == 1 and int(s149.life_values["tycoon"]) >= 8
+		and int(s149.villagers["villager_haiwei"]["pts"]) >= 6
+		and s149.is_chapter_unlocked(2) and s149.active_auction.is_empty(),
+		"Accepting Dock Auction pays out bid, removes treasure, builds tycoon/reputation/Haiwei hearts & unlocks Ch.2"
+	)
+
+	# 150. 16-species Seafood Codex + 2 antiques + 2 merchant water pumps
+	var s150: IslandSimulation = IslandSimulation.new(1500)
+	s150.gold = 500
+	var bp1: Dictionary = s150.buy_merchant_offer("water_pump_lv1")
+	var bp1_dup: Dictionary = s150.buy_merchant_offer("water_pump_lv1")
+	var bp2: Dictionary = s150.buy_merchant_offer("water_pump_lv2")
+	_assert_true(
+		ItemDatabase.SEAFOOD_CODEX_IDS.size() == 16
+		and ItemDatabase.ITEMS.has("SunkenPorcelain") and ItemDatabase.ITEMS.has("AncientCoinBox")
+		and bool(bp1.get("ok", false)) and not bool(bp1_dup.get("ok", false)) and bool(bp2.get("ok", false))
+		and PitForageSystem.get_player_pump_tier(s150) == 2 and s150.gold == 500 - 75 - 260,
+		"Database contains 16 seafood codex species, 2 sunken antiques, and Lv.1/Lv.2 merchant water pumps"
+	)
+
+	# 151. 8 Villagers including Da Jinlian & Sister Haiwei with open_auction service & social loops
+	var s151: IslandSimulation = IslandSimulation.new(1510)
+	var jin_def: Dictionary = VillagerDatabase.get_villager("villager_jin")
+	var hw_def: Dictionary = VillagerDatabase.get_villager("villager_haiwei")
+	var t_hw: Dictionary = s151.talk_villager("villager_haiwei")
+	s151.add_item("GoldenDragonLobster", 1)
+	var g_hw: Dictionary = s151.gift_villager("villager_haiwei", "GoldenDragonLobster")
+	_assert_true(
+		VillagerDatabase.VILLAGERS.size() == 8 and s151.villagers.size() == 8
+		and String(jin_def.get("service", "")) == "open_auction"
+		and String(hw_def.get("service", "")) == "open_auction"
+		and bool(t_hw.get("ok", false)) and bool(g_hw.get("ok", false)) and String(g_hw.get("tier", "")) == "loved",
+		"VillagerDatabase supports 8 villagers including Jin & Haiwei with open_auction service and loved gifts"
+	)
+
+	# 152. Act I Qiang Story Ch.1-Ch.5 accumulates 3-axis life_values on resolve_story_choice
+	var s152: IslandSimulation = IslandSimulation.new(1520)
+	s152.trigger_story_chapter(1)
+	var r_ch1: Dictionary = s152.resolve_story_choice(0) # righteous +10
+	s152.trigger_story_chapter(3)
+	var r_ch3: Dictionary = s152.resolve_story_choice(0) # warmth +10
+	_assert_true(
+		StoryManager.CHAPTERS.size() == 5 and bool(r_ch1.get("ok", false)) and bool(r_ch3.get("ok", false))
+		and int(s152.life_values["righteous"]) >= 10 and int(s152.life_values["warmth"]) >= 10
+		and String(StoryManager.get_chapter(1).get("title", "")).contains("第"),
+		"Act I story choices accumulate righteous/tycoon/warmth life_values accurately"
+	)
+
+	# 153. Festival claim awards gold, warmth, reputation, all-villager hearts & blocks duplicates
+	var s153: IslandSimulation = IslandSimulation.new(1530)
+	s153.day = 1
+	var f153_no: Dictionary = s153.claim_today_festival()
+	s153.day = 6 # Spring Opening Festival
+	var g0_153: int = s153.gold
+	var f153_ok: Dictionary = s153.claim_today_festival()
+	var f153_dup: Dictionary = s153.claim_today_festival()
+	_assert_true(
+		not bool(f153_no.get("ok", false)) and bool(f153_ok.get("ok", false)) and not bool(f153_dup.get("ok", false))
+		and s153.gold == g0_153 + 80 and s153.reputation >= 10 and int(s153.life_values["warmth"]) >= 8
+		and int(s153.villagers["villager_mu"]["pts"]) >= 6 and s153.last_festival_day == 6,
+		"claim_today_festival rewards gold, reputation, warmth & village-wide hearts once per festival day"
+	)
+
+	# 154. Cozy milestone guides fresh Day 1 to Tidal Pit and Lobster holders to Dock Auction
+	var s154: IslandSimulation = IslandSimulation.new(1540)
+	s154.cozy_mode = true
+	var ms_fresh: Dictionary = s154.get_next_milestone()
+	s154.add_item("GoldenDragonLobster", 1)
+	var ms_auc: Dictionary = s154.get_next_milestone()
+	_assert_true(
+		String(ms_fresh.get("icon", "")) == "forage_pool"
+		and ms_fresh.get("target_pos", Vector2.ZERO).distance_to(Vector2(15.5, -30.0)) < 0.1
+		and String(ms_auc.get("icon", "")) == "portrait_npc_haiwei",
+		"Cozy milestone guides fresh Day 1 to South Beach Tidal Pit and treasure holders to Dock Auction"
+	)
+
+	# 155. All 8 villagers spawn on dry shore and stay well spaced apart
+	var v_dry_spaced: bool = true
+	for i155 in range(VillagerDatabase.VILLAGERS.size()):
+		var va155: Dictionary = VillagerDatabase.VILLAGERS[i155]
+		var pa155: Vector2 = va155["home_pos"]
+		if TerrainData.sample_height(pa155.x, pa155.y) < 0.55:
+			v_dry_spaced = false
+		for j155 in range(i155 + 1, VillagerDatabase.VILLAGERS.size()):
+			var pb155: Vector2 = VillagerDatabase.VILLAGERS[j155]["home_pos"]
+			if pa155.distance_to(pb155) < 3.0:
+				v_dry_spaced = false
+	_assert_true(v_dry_spaced, "All 8 villagers stand on dry shore (h >= 0.55m) with >= 3.0m mutual spacing")
+
+	# 156. SaveManager v14 round-trips tidal_pits, auctions_won, pits_cleared, reputation, life_values & last_festival_day
+	var s156_a: IslandSimulation = IslandSimulation.new(1560)
+	s156_a.tidal_pits[0]["stage_done"] = 1
+	s156_a.tidal_pits[0]["water_pct"] = 0.5
+	s156_a.auctions_won = 2
+	s156_a.pits_cleared = 4
+	s156_a.reputation = 58
+	s156_a.life_values = {"righteous": 20, "tycoon": 15, "warmth": 18}
+	s156_a.last_festival_day = 13
+	var ser156: Dictionary = SaveManager.serialize_sim(s156_a)
+	var s156_b: IslandSimulation = IslandSimulation.new(1561)
+	var ok156: bool = SaveManager.deserialize_sim(s156_b, ser156)
+	_assert_true(
+		ok156 and int(ser156["version"]) == 14
+		and int(s156_b.tidal_pits[0]["stage_done"]) == 1 and absf(float(s156_b.tidal_pits[0]["water_pct"]) - 0.5) < 0.01
+		and s156_b.auctions_won == 2 and s156_b.pits_cleared == 4 and s156_b.reputation == 58
+		and int(s156_b.life_values["righteous"]) == 20 and int(s156_b.life_values["tycoon"]) == 15
+		and s156_b.last_festival_day == 13,
+		"SaveManager v14 round-trips all M1 pits, auction, reputation, life_values & festival state"
+	)
+
+	# 157. SaveManager v13 -> v14 legacy migration preserves 6 old villagers & injects Jin/Haiwei + 5 pits
+	var leg157: Dictionary = ser156.duplicate(true)
+	leg157["version"] = 13
+	leg157.erase("tidal_pits")
+	leg157.erase("auctions_won")
+	leg157.erase("pits_cleared")
+	leg157.erase("reputation")
+	leg157.erase("life_values")
+	leg157.erase("last_festival_day")
+	var old_v157: Dictionary = leg157.get("villagers", {}).duplicate(true)
+	old_v157.erase("villager_jin")
+	old_v157.erase("villager_haiwei")
+	old_v157["villager_mu"]["pts"] = 52
+	leg157["villagers"] = old_v157
+	var s157: IslandSimulation = IslandSimulation.new(1570)
+	var ok157: bool = SaveManager.deserialize_sim(s157, leg157)
+	_assert_true(
+		ok157 and s157.villagers.size() == 8 and int(s157.villagers["villager_mu"]["pts"]) == 52
+		and s157.villagers.has("villager_jin") and s157.villagers.has("villager_haiwei")
+		and s157.tidal_pits.size() == 5 and s157.reputation == 0,
+		"SaveManager v13->v14 migration preserves existing villager hearts and cleanly spawns Jin/Haiwei & 5 tidal pits"
+	)
+
+	# 158. All 17 new v4.0 M1 sprites & portraits load non-null
+	var v4_keys: Array = [
+		"portrait_npc_jin", "portrait_npc_haiwei", "npc_jin", "npc_haiwei",
+		"tidal_pit_full", "tidal_pit_drained", "water_pump_lv1", "water_pump_lv2",
+		"item_golden_lobster", "item_yellow_croaker", "item_king_crab", "item_giant_oyster",
+		"item_red_grouper", "item_cat_eye_snail", "item_octopus",
+		"item_sunken_porcelain", "item_ancient_coin_box",
+	]
+	var missing_v4: Array = []
+	for vk4 in v4_keys:
+		if SpriteLibrary.get_tex(String(vk4)) == null:
+			missing_v4.append(vk4)
+	_assert_true(missing_v4.is_empty(), "All %d v4.0 M1 sprites & portraits load cleanly (missing=%s)" % [v4_keys.size(), str(missing_v4)])
+
+	# 159. Seasonal visuals return distinct tint/sat/badge entries for all 4 seasons
+	var vis_ok159: bool = true
+	for d_s159 in [1, 15, 29, 43]:
+		var sv159: Dictionary = CalendarFestivalSystem.get_season_visual(int(d_s159))
+		if not sv159.has("tint") or not sv159.has("sat") or not sv159.has("badge"):
+			vis_ok159 = false
+	_assert_true(
+		vis_ok159 and CalendarFestivalSystem.get_season_visual(1)["badge"] != CalendarFestivalSystem.get_season_visual(29)["badge"],
+		"CalendarFestivalSystem provides distinct seasonal tint, saturation & badge palettes across all 4 seasons"
+	)
+
+	# 160. Daily pacing set to 360s/day & StoryManager defines all 3 life_value labels
+	_assert_true(
+		is_equal_approx(IslandSimulation.REAL_SECONDS_PER_DAY, 360.0)
+		and StoryManager.LIFE_VALUE_LABELS.has("righteous")
+		and StoryManager.LIFE_VALUE_LABELS.has("tycoon")
+		and StoryManager.LIFE_VALUE_LABELS.has("warmth"),
+		"24h campaign pacing uses 360s/day and defines all 3 philosophical life_value axes"
+	)
 
 	SpriteLibrary.clear_caches()
 	UITheme.clear_caches()

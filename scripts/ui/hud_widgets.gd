@@ -179,9 +179,22 @@ class VitalsBadgesWidget:
 			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), p_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#245E61"))
 			bx += pr_r.size.x + 6.0
 
+		if sim.reputation > 0:
+			var r_txt: String = "声望 %d" % sim.reputation
+			var rw_t: float = f_serif.get_string_size(r_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var rr_r: Rect2 = Rect2(Vector2(bx, by), Vector2(rw_t + 16.0, 24.0))
+			HudWidgets._draw_soft_pill_shadow(self, rr_r, 12.0, 2.0, 0.11)
+			HudWidgets._draw_pill(self, rr_r, 12.0, Color(0.96, 0.92, 0.84, 0.95), Color("#C28A42"), 1.1)
+			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), r_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7A4C18"))
+			bx += rr_r.size.x + 6.0
+
 		var iy: float = by
 		if sim.boat_tier >= 2:
 			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("fishing_sloop"), Color("#D6994B") if sim.boat_tier >= 3 else Color("#3E8285"))
+		if sim.has_equip("WaterPumpLv2"):
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("water_pump_lv2"), Color("#C97A32"))
+		elif sim.has_equip("WaterPumpLv1"):
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("water_pump_lv1"), Color("#3E8285"))
 		if sim.has_buff("forage_luck"):
 			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("item_uni_bowl"), Color("#D6994B"))
 		if sim.has_buff("sail_bounty"):
@@ -333,7 +346,7 @@ class ClockTideMinimapWidget:
 	const CHART_RADIUS: float = 52.0
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(268, 120)
+		custom_minimum_size = Vector2(268, 146)
 		mouse_filter = Control.MOUSE_FILTER_PASS
 		_dial_style = UITheme.dial_frame()
 
@@ -418,34 +431,37 @@ class ClockTideMinimapWidget:
 		var f_serif: Font = _get_serif()
 		var f_num: Font = _get_num()
 
-		# Left Card: Airy Frosted-Ivory Time & Tide Sparkline Card
-		var dial_r: Rect2 = Rect2(Vector2(0.0, 4.0), Vector2(138.0, 112.0))
+		# Left Card: Airy Frosted-Ivory Season Calendar & Tide Sparkline Card
+		var dial_r: Rect2 = Rect2(Vector2(0.0, 4.0), Vector2(144.0, 112.0))
 		if _dial_style != null:
 			draw_style_box(_dial_style, dial_r)
 		else:
 			HudWidgets._draw_pill(self, dial_r, 16.0, Color(0.98, 0.96, 0.92, 0.92), Color("#D4C5AA"), 1.0)
 
-		_draw_weather_glyph(Vector2(21.0, 23.0))
-		draw_string(f_serif, Vector2(34.0, 28.0), "第 %d 天" % sim.day, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.INK_DARK)
+		_draw_weather_glyph(Vector2(18.0, 23.0))
+		var cal_vis: Dictionary = CalendarFestivalSystem.get_season_visual(sim.day)
+		var season_badge: Color = cal_vis.get("badge", Color("#4F9366"))
+		var date_s: String = "%d年·%s%d日" % [CalendarFestivalSystem.get_year(sim.day), CalendarFestivalSystem.get_season_short(sim.day), CalendarFestivalSystem.get_day_of_season(sim.day)]
+		draw_string(f_serif, Vector2(30.0, 27.5), date_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, season_badge.darkened(0.22))
 		var c_txt: String = sim.clock_str()
-		var cw: float = f_num.get_string_size(c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		draw_string(f_num, Vector2(126.0 - cw, 28.0), c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#75685A"))
+		var cw: float = f_num.get_string_size(c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		draw_string(f_num, Vector2(134.0 - cw, 27.5), c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#75685A"))
 
-		draw_line(Vector2(12.0, 39.0), Vector2(126.0, 39.0), Color(0.76, 0.69, 0.58, 0.45), 1.0, true)
+		draw_line(Vector2(10.0, 39.0), Vector2(134.0, 39.0), Color(0.76, 0.69, 0.58, 0.45), 1.0, true)
 
 		var wave_col: Color = Color("#28646B") if sim.is_sandbar_exposed() else (Color("#B5533E") if sim.tide_phase == "HighTide" else Color("#3E8285"))
 		var arrow_s: String = "↑" if sim.tide_phase in ["Rising", "HighTide"] else "↓"
-		draw_string(f_num, Vector2(12.0, 56.0), "%s %+.1fm" % [arrow_s, sim.tide_height], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, wave_col)
+		draw_string(f_num, Vector2(10.0, 56.0), "%s %+.1fm" % [arrow_s, sim.tide_height], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, wave_col)
 
 		var tag_s: String = "沙洲" if sim.is_sandbar_exposed() else ("高潮" if sim.tide_phase == "HighTide" else "潮汐")
 		var tw_s: float = f_serif.get_string_size(tag_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		var pill_r: Rect2 = Rect2(Vector2(126.0 - (tw_s + 12.0), 44.0), Vector2(tw_s + 12.0, 16.0))
+		var pill_r: Rect2 = Rect2(Vector2(134.0 - (tw_s + 12.0), 44.0), Vector2(tw_s + 12.0, 16.0))
 		var p_fill: Color = Color(0.24, 0.51, 0.52, 0.14) if not (sim.tide_phase == "HighTide") else Color(0.71, 0.33, 0.24, 0.14)
 		HudWidgets._draw_pill(self, pill_r, 8.0, p_fill, Color(0, 0, 0, 0), 0.0)
 		draw_string(f_serif, pill_r.position + Vector2(6.0, 12.0), tag_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, wave_col)
 
 		# Minimalist seafoam-mist tide sparkline
-		var wave_r: Rect2 = Rect2(Vector2(10.0, 66.0), Vector2(118.0, 38.0))
+		var wave_r: Rect2 = Rect2(Vector2(10.0, 66.0), Vector2(124.0, 38.0))
 		HudWidgets._draw_pill(self, wave_r, 10.0, Color(0.24, 0.51, 0.52, 0.08), Color(0.24, 0.51, 0.52, 0.16), 1.0)
 		var sandbar_y: float = wave_r.position.y + wave_r.size.y * 0.68
 		for sx in range(0, int(wave_r.size.x) - 14, 9):
@@ -474,6 +490,19 @@ class ClockTideMinimapWidget:
 		draw_circle(dot_p, 5.2, Color(wave_col.r, wave_col.g, wave_col.b, 0.22))
 		draw_circle(dot_p, 3.2, Color("#FAF6EC"))
 		draw_arc(dot_p, 3.2, 0.0, TAU, 16, wave_col, 1.5, true)
+
+		# Upcoming or Today Festival Micro-Ribbon below calendar card
+		var up_fest: Dictionary = CalendarFestivalSystem.get_upcoming_festival(sim.day, 2)
+		if not up_fest.is_empty():
+			var d_u: int = int(up_fest.get("days_until", 0))
+			var f_txt: String = ("★ 今日:%s" % String(up_fest["name"])) if d_u == 0 else ("★ %d日后:%s" % [d_u, String(up_fest["name"])])
+			var ftw: float = f_serif.get_string_size(f_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var fr_r: Rect2 = Rect2(Vector2(0.0, 120.0), Vector2(maxf(144.0, ftw + 16.0), 21.0))
+			HudWidgets._draw_soft_pill_shadow(self, fr_r, 10.0, 2.0, 0.10)
+			var f_bg: Color = Color("#FBF0CF") if d_u == 0 else Color(0.985, 0.968, 0.925, 0.92)
+			var f_rim: Color = Color("#D4953E") if d_u == 0 else season_badge
+			HudWidgets._draw_pill(self, fr_r, 10.0, f_bg, f_rim, 1.1)
+			draw_string(f_serif, fr_r.position + Vector2(8.0, 14.5), f_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7A4910") if d_u == 0 else UITheme.INK_DARK)
 
 		# Right: Bright Watercolor Circular Sea-Chart under matte ivory double-hairline bezel
 		draw_circle(COMPASS_CENTER + Vector2(0.0, 4.0), CHART_RADIUS + 4.5, Color(0.12, 0.10, 0.07, 0.16))
@@ -511,6 +540,14 @@ class ClockTideMinimapWidget:
 		var merch_p: Vector2 = _world_to_mini(TerrainData.MERCHANT_POS.x, TerrainData.MERCHANT_POS.y)
 		draw_circle(merch_p, 4.2 + sin(anim_time * 3.2) * 0.6, Color(0.98, 0.82, 0.36, 0.42))
 		draw_colored_polygon(PackedVector2Array([merch_p + Vector2(0, -3.5), merch_p + Vector2(3.5, 2.5), merch_p + Vector2(-3.5, 2.5)]), Color("#E8A438"))
+
+		# Exposed Tidal Pits (pulsing turquoise-gold rings on sea-chart!)
+		for pit in sim.tidal_pits:
+			if PitForageSystem.is_pit_exposed(pit, sim):
+				var pit_p: Vector2 = _world_to_mini(float(pit["x"]), float(pit["z"]))
+				var pp_r: float = 2.6 + sin(anim_time * 4.2 + float(pit["id"])) * 0.6
+				draw_arc(pit_p, pp_r, 0.0, TAU, 14, Color("#FFD85A"), 1.3, true)
+				draw_circle(pit_p, 1.3, Color("#3CE8DC"))
 
 		# Exposed intertidal foraging flecks (warm gold) & live offshore fishing grounds (aqua/gold)
 		for fs in sim.forage_spots:

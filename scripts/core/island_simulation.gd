@@ -3,7 +3,7 @@ extends RefCounted
 
 const HIGH_TIDE_FLOOD_LINE: float = 0.78
 const INTERACT_RANGE: float = 4.6
-const REAL_SECONDS_PER_DAY: float = 240.0
+const REAL_SECONDS_PER_DAY: float = 360.0
 
 var day: int = 1
 var hour: float = 7.5
@@ -77,6 +77,15 @@ var villagers: Dictionary = {}
 var active_villager_id: String = ""
 var hot_spring_cd_until: float = 0.0
 var barton_blessing: bool = false
+
+# v4.0 M1 《强哥的一生》Tidal Pits, Dock Auction, Reputation, Life Values & Festivals
+var tidal_pits: Array = []
+var active_auction: Dictionary = {}
+var auctions_won: int = 0
+var pits_cleared: int = 0
+var reputation: int = 0
+var life_values: Dictionary = {"righteous": 0, "tycoon": 0, "warmth": 0}
+var last_festival_day: int = 0
 
 var in_raft: bool = false
 var raft_id: int = -1
@@ -230,6 +239,13 @@ func init_new_game() -> void:
 	active_villager_id = ""
 	hot_spring_cd_until = 0.0
 	barton_blessing = false
+	tidal_pits = []
+	active_auction = {}
+	auctions_won = 0
+	pits_cleared = 0
+	reputation = 0
+	life_values = {"righteous": 0, "tycoon": 0, "warmth": 0}
+	last_festival_day = 0
 	_init_villagers()
 	in_raft = false
 	raft_id = -1
@@ -460,6 +476,7 @@ func _populate_world() -> void:
 		})
 		_next_id += 1
 
+	tidal_pits = PitForageSystem.build_initial_pits()
 	refresh_daily_market()
 
 
@@ -585,6 +602,7 @@ func recalc_env() -> void:
 		if bool(fs.get("looted", false)) and tide_height > float(fs.get("min_tide_expose", 0.25)) + 0.16 and total_hours >= float(fs.get("refill_after_h", 0.0)):
 			fs["looted"] = false
 			fs["refill_after_h"] = 0.0
+	PitForageSystem.refresh_pits_on_high_tide(self)
 
 
 func is_sandbar_exposed() -> bool:
@@ -1204,9 +1222,10 @@ func get_sell_price(item_id: String) -> int:
 	var base: int = int(def.get("price", 0))
 	if base <= 0:
 		return 0
+	var mult: float = CalendarFestivalSystem.get_season_price_mult(item_id, day)
 	if item_id in market_hot_items:
-		return int(round(float(base) * 1.5))
-	return base
+		mult *= 1.5
+	return int(round(float(base) * mult))
 
 
 func sell_item(item_id: String, qty: int = 1) -> Dictionary:
@@ -1228,11 +1247,18 @@ func sell_item(item_id: String, qty: int = 1) -> Dictionary:
 
 
 func sell_all_raw_seafood() -> Dictionary:
+	const PROTECTED_AUCTION_KINGS: Array = [
+		"GoldenDragonLobster", "WildYellowCroaker", "KingCrab", "GiantOyster", "RedGrouper",
+	]
 	var total_earn: int = 0
 	var total_cnt: int = 0
+	var kept_kings: int = 0
 	for iid in ItemDatabase.SEAFOOD_CODEX_IDS:
 		var q: int = count_item(iid)
 		if q <= 0:
+			continue
+		if iid in PROTECTED_AUCTION_KINGS:
+			kept_kings += q
 			continue
 		var p: int = get_sell_price(iid)
 		if p <= 0:
@@ -1241,13 +1267,19 @@ func sell_all_raw_seafood() -> Dictionary:
 		total_earn += p * q
 		total_cnt += q
 	if total_cnt <= 0:
+		if kept_kings > 0:
+			var msg_k: String = "已保留 %d 件稀世海王（建议去码头竞价卖高价！）" % kept_kings
+			set_toast(msg_k, false)
+			return {"ok": false, "earned": 0, "sold": 0, "kept_kings": kept_kings, "msg": msg_k}
 		set_toast("背包里没有可出售的新鲜海产", true)
 		return {"ok": false, "earned": 0, "sold": 0, "msg": "无可出售海产"}
 	gold += total_earn
 	emit_fx("build", player_pos.x, player_pos.y, "", 0, "coin")
-	var msg: String = "一键清仓 %d 份新鲜海产，赚得 %d 金币！" % [total_cnt, total_earn]
+	var msg: String = "一键清仓 %d 份海产，赚得 %d 金币！" % [total_cnt, total_earn]
+	if kept_kings > 0:
+		msg += "（自动保留 %d 件海王留待码头竞价）" % kept_kings
 	log_event(msg, false, true)
-	return {"ok": true, "gold": gold, "earned": total_earn, "sold": total_cnt, "msg": msg}
+	return {"ok": true, "gold": gold, "earned": total_earn, "sold": total_cnt, "kept_kings": kept_kings, "msg": msg}
 
 
 func buy_merchant_offer(offer_id: String) -> Dictionary:
@@ -2351,6 +2383,28 @@ func get_nearest_prompt() -> Dictionary:
 				"label": "[E] 温泉蓄热中（余%.1fh）" % maxf(0.1, hot_spring_cd_until - total_hours) if on_cd else "[E] 浸泡海景温泉（回满状态+8h元气）",
 			}
 
+	# v4.0 M1 Tidal Pits (人工盘大坑 -> 爆窝盲盒)
+	for pit in tidal_pits:
+		if not PitForageSystem.is_pit_exposed(pit, self):
+			continue
+		var px_p: float = float(pit["x"])
+		var pz_p: float = float(pit["z"])
+		var dist_pit: float = player_pos.distance_to(Vector2(px_p, pz_p))
+		if dist_pit <= 4.4 and dist_pit - 0.9 < best_d:
+			best_d = maxf(0.15, dist_pit - 0.9)
+			var st_done: int = int(pit.get("stage_done", 0))
+			var st_tot: int = int(pit.get("stages", 2))
+			var plabel: String = String(pit.get("label", "潮汐大坑"))
+			var icon_p: String = "tidal_pit_drained" if float(pit.get("water_pct", 1.0)) <= 0.45 else "tidal_pit_full"
+			best = {
+				"kind": "tidal_pit", "id": int(pit["id"]),
+				"wx": px_p, "wz": pz_p,
+				"wy": maxf(TerrainData.sample_height(px_p, pz_p), tide_height) + 1.25,
+				"short": "盘大坑(%d/%d)" % [st_done, st_tot] if st_done > 0 else "盘大坑",
+				"icon": icon_p,
+				"label": "[E] 抽水盘大坑 · %s (%d/%d)" % [plabel, st_done, st_tot],
+			}
+
 	# Cat-sniffed buried beach treasure!
 	if not buried_treasure.is_empty():
 		var tx_b: float = float(buried_treasure.get("x", 0.0))
@@ -2606,8 +2660,10 @@ func get_next_milestone() -> Dictionary:
 	if cozy_mode:
 		if is_chapter_unlocked(3) and not has_raft:
 			return {"icon": "raft_sailing", "text": "浅海造木筏探双岛", "target_pos": Vector2(33.5, -15.5)}
+		if has_auctionable_treasure() and auctions_won == 0:
+			return {"icon": "portrait_npc_haiwei", "text": "码头找大金链/海味姐竞价", "target_pos": Vector2(25.5, -13.5)}
 		if seafood_caught.is_empty():
-			return {"icon": "forage_pool", "text": "退潮赶海挖第一桶鲜", "target_pos": get_nearest_exposed_forage_pos()}
+			return {"icon": "forage_pool", "text": "退潮盘大坑挖第一桶鲜", "target_pos": Vector2(15.5, -30.0) if not tidal_pits.is_empty() else get_nearest_exposed_forage_pos()}
 		if gold < 45 and not has_equip("TideRake") and not has_raft:
 			return {"icon": "merchant_ship", "text": "东南港商船卖海产", "target_pos": TerrainData.MERCHANT_POS}
 		if not has_raft:
@@ -2923,6 +2979,8 @@ func execute_interact(prompt: Dictionary = {}) -> Dictionary:
 			return {"ok": true, "ui": "open_villagers", "msg": "打开岛民名录与心愿簿"}
 		"hot_spring":
 			return use_hot_spring()
+		"tidal_pit":
+			return interact_tidal_pit(int(target["id"]))
 		"cabin":
 			pending_ui_action = "open_cabin"
 			return {"ok": true, "ui": "open_cabin", "msg": "打开沉船舱室"}
@@ -3035,6 +3093,10 @@ func resolve_story_choice(choice_idx: int = 0) -> Dictionary:
 	var gift_amt: int = int(picked.get("gift_amt", 0))
 	if not gift_id.is_empty() and gift_amt > 0:
 		add_item(gift_id, gift_amt)
+	var vkey: String = String(picked.get("value_key", ""))
+	var vpts: int = int(picked.get("value_pts", 0))
+	if not vkey.is_empty() and vpts != 0:
+		life_values[vkey] = int(life_values.get(vkey, 0)) + vpts
 	story_log.push_front({
 		"kind": "chapter",
 		"title": ch.get("title", ""),
@@ -3043,7 +3105,7 @@ func resolve_story_choice(choice_idx: int = 0) -> Dictionary:
 	emit_fx("heart", player_pos.x, player_pos.y, "心情 +%d" % int(round(san_b)), int(round(san_b)), "chime")
 	log_event(reply, false, true)
 	active_story = {}
-	return {"ok": true, "chapter": int(ch.get("chapter_num", story_chapter)), "reply": reply}
+	return {"ok": true, "chapter": int(ch.get("chapter_num", story_chapter)), "reply": reply, "value_key": vkey, "value_pts": vpts}
 
 
 func replay_story_chapter(ch_num: int) -> bool:
@@ -4517,7 +4579,7 @@ func setup_cozy_harbor_starter() -> void:
 		_next_id += 1
 		unlock_handbook("build_raft")
 	if villagers.has("villager_mu"):
-		villagers["villager_mu"]["bubble_text"] = "小船停栈道边啦！按[V]出海找汐月~"
+		villagers["villager_mu"]["bubble_text"] = "强哥！南滩大坑退潮啦，先去盘坑，再按[V]出海~"
 		villagers["villager_mu"]["bubble_timer"] = 8.5
 		villagers["villager_mu"]["bubble_cd"] = 22.0
 
@@ -4595,9 +4657,10 @@ func use_hot_spring() -> Dictionary:
 	vitals["san"] = 100.0
 	vitals["temp"] = 37.0
 	vitals["wet"] = 0.0
-	active_buffs["hot_spring"] = 8.0
-	emit_fx("heart", TerrainData.HOT_SPRING_POS.x, TerrainData.HOT_SPRING_POS.y, "温泉元气满满 8h!", 1, "chime")
-	var msg: String = "浸泡海景温泉！状态全满，获「温泉元气」8h（移速+20% 赶海好运+18%）"
+	var dur_hs: float = 12.0 if CalendarFestivalSystem.get_season_id(day) == "Winter" else 8.0
+	active_buffs["hot_spring"] = dur_hs
+	emit_fx("heart", TerrainData.HOT_SPRING_POS.x, TerrainData.HOT_SPRING_POS.y, "温泉元气满满 %dh!" % int(dur_hs), 1, "chime")
+	var msg: String = "浸泡海景温泉！状态全满，获「温泉元气」%dh（移速+20%% 赶海好运+18%%）" % int(dur_hs)
 	log_event(msg, false, true)
 	return {"ok": true, "msg": msg}
 
@@ -4733,7 +4796,7 @@ func gift_villager(vid: String, item_id: String) -> Dictionary:
 	elif item_id in vdef.get("liked", []):
 		pts_add = 12
 		tier_s = "liked"
-		reply = "噢，是「%s」！我很喜欢，谢谢船长！" % iname
+		reply = "噢，是「%s」！我很喜欢，谢谢强哥！" % iname
 	vs["pts"] = mini(100, int(vs.get("pts", 0)) + pts_add)
 	vitals["san"] = clampf(float(vitals["san"]) + (12.0 if tier_s == "loved" else 6.0), 0.0, 100.0)
 	var ev_msgs: Array = _check_villager_heart_events(vid)
@@ -4818,4 +4881,65 @@ func _check_villager_heart_events(vid: String) -> Array:
 			log_event(title_s, false, true)
 			out.append({"hearts": need_h, "title": String(ev["title"]), "text": String(ev["text"]), "unlock_sector": u_sec})
 	return out
+
+
+# ==============================================================================
+# v4.0 M1 《强哥的一生》Modular Delegators (Tidal Pits, Dock Auction, Festivals)
+# ==============================================================================
+
+func interact_tidal_pit(pit_id: int) -> Dictionary:
+	return PitForageSystem.pump_or_clear_pit(self, pit_id)
+
+
+func has_auctionable_treasure() -> bool:
+	return not PitForageSystem.get_auctionable_items(self).is_empty()
+
+
+func start_dock_auction(item_id: String = "") -> Dictionary:
+	return PitForageSystem.start_auction(self, item_id)
+
+
+func auction_tactic(move_id: String) -> Dictionary:
+	return PitForageSystem.auction_tactic(self, move_id)
+
+
+func accept_dock_auction() -> Dictionary:
+	var res: Dictionary = PitForageSystem.accept_auction(self)
+	if bool(res.get("ok", false)) and auctions_won == 1 and not is_chapter_unlocked(2):
+		trigger_story_chapter(2)
+	return res
+
+
+func get_calendar_info() -> Dictionary:
+	return {
+		"year": CalendarFestivalSystem.get_year(day),
+		"season_id": CalendarFestivalSystem.get_season_id(day),
+		"season_short": CalendarFestivalSystem.get_season_short(day),
+		"day_of_season": CalendarFestivalSystem.get_day_of_season(day),
+		"compact": CalendarFestivalSystem.format_date_compact(day),
+		"long": CalendarFestivalSystem.format_date_long(day),
+		"festival_today": CalendarFestivalSystem.get_festival_for_day(day),
+		"festival_upcoming": CalendarFestivalSystem.get_upcoming_festival(day, 2),
+	}
+
+
+func claim_today_festival() -> Dictionary:
+	var fest: Dictionary = CalendarFestivalSystem.get_festival_for_day(day)
+	if fest.is_empty():
+		return {"ok": false, "msg": "今天不是海岛节庆日"}
+	if last_festival_day >= day:
+		return {"ok": false, "msg": "今日节庆活动已参与"}
+	last_festival_day = day
+	var rg: int = int(fest.get("reward_gold", 80))
+	var hb: int = int(fest.get("heart_bonus", 6))
+	gold += rg
+	reputation += 10
+	life_values["warmth"] = int(life_values.get("warmth", 0)) + 8
+	for vid in villagers.keys():
+		villagers[vid]["pts"] = mini(100, int(villagers[vid].get("pts", 0)) + hb)
+	vitals["san"] = 100.0
+	emit_fx("discover", player_pos.x, player_pos.y, "", 0, "victory")
+	var msg: String = "欢度「%s」！全村欢庆 +%d金、全岛民好感 +%d、声望 +10！" % [String(fest["name"]), rg, hb]
+	log_event(msg, false, true)
+	return {"ok": true, "festival": fest, "gold": rg, "heart_bonus": hb, "msg": msg}
 

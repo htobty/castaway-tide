@@ -23,6 +23,7 @@ var _crew_props: Dictionary = {}
 var _outpost_props: Dictionary = {}
 var _spout_props: Dictionary = {}
 var _villager_props: Dictionary = {}
+var _pit_props: Dictionary = {}
 var _hot_spring_prop: WorldPropNode
 var _board_prop: WorldPropNode
 var _treasure_prop: WorldPropNode
@@ -62,6 +63,8 @@ var _cam_shake: float = 0.0
 var _timing_action: Dictionary = {}
 var _welcome_delay: float = -1.0
 var _welcome_shown: bool = false
+var _sail_key_cd: float = 0.0
+var _key_last_ms: Dictionary = {}
 
 
 func _ready() -> void:
@@ -418,6 +421,40 @@ func _connect_hud_signals() -> void:
 				hud.toggle_modal("fleet")
 			"open_sea_chart":
 				hud.toggle_modal("chart")
+			"open_auction":
+				var ar: Dictionary = sim.start_dock_auction()
+				_drain_fx_events()
+				if not bool(ar.get("ok", false)):
+					audio_synth.play_sfx("warn")
+	)
+	hud.auction_open_requested.connect(func() -> void:
+		var ar: Dictionary = sim.start_dock_auction()
+		_drain_fx_events()
+		if not bool(ar.get("ok", false)):
+			audio_synth.play_sfx("warn")
+	)
+	hud.auction_tactic_requested.connect(func(move_id: String) -> void:
+		var tr: Dictionary = sim.auction_tactic(move_id)
+		_drain_fx_events()
+		if not bool(tr.get("ok", false)):
+			audio_synth.play_sfx("warn")
+		if hud._auction_modal != null and hud._auction_modal.visible:
+			hud.refresh_auction_modal()
+	)
+	hud.auction_accept_requested.connect(func() -> void:
+		var cr: Dictionary = sim.accept_dock_auction()
+		hud.close_all_modals()
+		_drain_fx_events()
+		if not bool(cr.get("ok", false)):
+			audio_synth.play_sfx("warn")
+	)
+	hud.festival_claim_requested.connect(func() -> void:
+		var fr: Dictionary = sim.claim_today_festival()
+		_drain_fx_events()
+		if not bool(fr.get("ok", false)):
+			audio_synth.play_sfx("warn")
+		if hud._handbook_modal != null and hud._handbook_modal.visible:
+			hud.refresh_handbook()
 	)
 	hud.save_slot_requested.connect(func(slot_id: int) -> void:
 		var sr: Dictionary = SaveManager.save_slot(sim, slot_id, hud.save_dir_override)
@@ -595,6 +632,8 @@ func _rebuild_entity_caches() -> void:
 		p.queue_free()
 	for p in _villager_props.values():
 		p.queue_free()
+	for p in _pit_props.values():
+		p.queue_free()
 	_node_props.clear()
 	_drift_props.clear()
 	_building_props.clear()
@@ -607,6 +646,7 @@ func _rebuild_entity_caches() -> void:
 	_outpost_props.clear()
 	_spout_props.clear()
 	_villager_props.clear()
+	_pit_props.clear()
 	_sync_all_entities()
 
 
@@ -703,6 +743,11 @@ func _drain_fx_events() -> void:
 				hud.refresh_villagers_directory()
 			else:
 				hud.toggle_modal("villagers")
+		elif act == "open_auction":
+			if hud._auction_modal != null and hud._auction_modal.visible:
+				hud.refresh_auction_modal()
+			else:
+				hud.open_auction_modal()
 
 
 func _trigger_interact() -> void:
@@ -771,11 +816,21 @@ func _input(event: InputEvent) -> void:
 	if hud.is_title_visible() or sim.end_state != "Playing":
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
-		hud.toggle_modal("inventory")
-		build_mode = false
-		demolish_mode = false
-		_click_target_xz = Vector2.INF
+		if _key_debounced(KEY_TAB, 320):
+			hud.toggle_modal("inventory")
+			build_mode = false
+			demolish_mode = false
+			_click_target_xz = Vector2.INF
 		get_viewport().set_input_as_handled()
+
+
+func _key_debounced(kc: int, window_ms: int = 320) -> bool:
+	var now: int = Time.get_ticks_msec()
+	var prev: int = int(_key_last_ms.get(kc, -10000))
+	if now - prev < window_ms:
+		return false
+	_key_last_ms[kc] = now
+	return true
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -783,60 +838,95 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if sim.end_state != "Playing":
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
-			audio_synth.toggle_mute()
-			SaveManager.save_audio_prefs(audio_synth.get_volumes(), hud.save_dir_override)
+			if _key_debounced(KEY_M, 260):
+				audio_synth.toggle_mute()
+				SaveManager.save_audio_prefs(audio_synth.get_volumes(), hud.save_dir_override)
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		var kc: int = event.keycode
 		if hud.is_any_modal_open():
-			match event.keycode:
+			match kc:
 				KEY_ESCAPE:
-					hud.close_all_modals()
+					if _key_debounced(KEY_ESCAPE, 200):
+						hud.close_all_modals()
+						build_mode = false
+						demolish_mode = false
+						_click_target_xz = Vector2.INF
+						get_viewport().set_input_as_handled()
+				KEY_I:
+					if _key_debounced(KEY_I, 320):
+						hud.toggle_modal("inventory")
+						get_viewport().set_input_as_handled()
+				KEY_B:
+					if _key_debounced(KEY_B, 320):
+						hud.toggle_modal("build")
+						get_viewport().set_input_as_handled()
+				KEY_G:
+					if _key_debounced(KEY_G, 320):
+						hud.toggle_modal("chart")
+						get_viewport().set_input_as_handled()
+				KEY_L:
+					if _key_debounced(KEY_L, 320):
+						hud.toggle_modal("fleet")
+						get_viewport().set_input_as_handled()
+				KEY_N:
+					if _key_debounced(KEY_N, 320):
+						hud.toggle_modal("villagers")
+						get_viewport().set_input_as_handled()
+				KEY_H, KEY_J:
+					if _key_debounced(KEY_H, 320):
+						hud.toggle_modal("handbook")
+						get_viewport().set_input_as_handled()
+				KEY_M:
+					if _key_debounced(KEY_M, 260):
+						audio_synth.toggle_mute()
+						SaveManager.save_audio_prefs(audio_synth.get_volumes(), hud.save_dir_override)
+						get_viewport().set_input_as_handled()
+			return
+		match kc:
+			KEY_TAB, KEY_I:
+				if _key_debounced(KEY_I, 320):
+					hud.toggle_modal("inventory")
 					build_mode = false
 					demolish_mode = false
-					_click_target_xz = Vector2.INF
-				KEY_I:
-					hud.toggle_modal("inventory")
-				KEY_B:
-					hud.toggle_modal("build")
-				KEY_G:
-					hud.toggle_modal("chart")
-				KEY_L:
-					hud.toggle_modal("fleet")
-				KEY_N:
-					hud.toggle_modal("villagers")
-				KEY_H, KEY_J:
-					hud.toggle_modal("handbook")
-				KEY_M:
-					audio_synth.toggle_mute()
-					SaveManager.save_audio_prefs(audio_synth.get_volumes(), hud.save_dir_override)
-			return
-		match event.keycode:
-			KEY_TAB, KEY_I:
-				hud.toggle_modal("inventory")
-				build_mode = false
-				demolish_mode = false
+					get_viewport().set_input_as_handled()
 			KEY_B:
-				hud.toggle_modal("build")
+				if _key_debounced(KEY_B, 320):
+					hud.toggle_modal("build")
+					get_viewport().set_input_as_handled()
 			KEY_X:
-				demolish_mode = not demolish_mode
-				if demolish_mode:
-					build_mode = false
-					hud.close_all_modals()
-					sim.set_toast("已进入拆除回收模式 · 左键点击建筑返还 75% 材料", false)
-				audio_synth.play_sfx("ui_click")
+				if _key_debounced(KEY_X, 260):
+					demolish_mode = not demolish_mode
+					if demolish_mode:
+						build_mode = false
+						hud.close_all_modals()
+						sim.set_toast("已进入拆除回收模式 · 左键点击建筑返还 75% 材料", false)
+					audio_synth.play_sfx("ui_click")
+					get_viewport().set_input_as_handled()
 			KEY_G:
-				hud.toggle_modal("chart")
+				if _key_debounced(KEY_G, 320):
+					hud.toggle_modal("chart")
+					get_viewport().set_input_as_handled()
 			KEY_L:
-				hud.toggle_modal("fleet")
+				if _key_debounced(KEY_L, 320):
+					hud.toggle_modal("fleet")
+					get_viewport().set_input_as_handled()
 			KEY_N:
-				hud.toggle_modal("villagers")
+				if _key_debounced(KEY_N, 320):
+					hud.toggle_modal("villagers")
+					get_viewport().set_input_as_handled()
 			KEY_V:
-				var qr: Dictionary = sim.quick_board_or_dock()
-				_drain_fx_events()
-				if not bool(qr.get("ok", false)):
-					audio_synth.play_sfx("warn")
+				if _key_debounced(KEY_V, 420) and _sail_key_cd <= 0.0:
+					_sail_key_cd = 0.25
+					var qr: Dictionary = sim.quick_board_or_dock()
+					_drain_fx_events()
+					if not bool(qr.get("ok", false)):
+						audio_synth.play_sfx("warn")
+					get_viewport().set_input_as_handled()
 			KEY_H, KEY_J:
-				hud.toggle_modal("handbook")
+				if _key_debounced(KEY_H, 320):
+					hud.toggle_modal("handbook")
+					get_viewport().set_input_as_handled()
 			KEY_F:
 				sim.use_echo_conch()
 				_drain_fx_events()
@@ -975,6 +1065,9 @@ func _has_interactable_near(xz: Vector2) -> bool:
 	for fs in sim.forage_spots:
 		if sim.is_forage_spot_exposed(fs) and xz.distance_to(Vector2(float(fs["x"]), float(fs["z"]))) <= 2.6:
 			return true
+	for pit in sim.tidal_pits:
+		if PitForageSystem.is_pit_exposed(pit, sim) and xz.distance_to(Vector2(float(pit["x"]), float(pit["z"]))) <= 3.2:
+			return true
 	for fg in sim.fishing_spots:
 		if bool(fg.get("alive", true)) and xz.distance_to(Vector2(float(fg["x"]), float(fg["z"]))) <= 4.2:
 			return true
@@ -1024,6 +1117,7 @@ func _process(delta: float) -> void:
 				sim.last_autosave_day = sim.day
 				SaveManager.save_slot(sim, 0, hud.save_dir_override)
 				hud.show_save_indicator("✓ 清晨自动存档")
+			_sail_key_cd = maxf(0.0, _sail_key_cd - delta)
 			if _welcome_delay >= 0.0:
 				_welcome_delay -= delta
 				if _welcome_delay <= 0.0:
@@ -1031,7 +1125,7 @@ func _process(delta: float) -> void:
 					_welcome_shown = true
 					var mu_v: Dictionary = sim.villagers.get("villager_mu", {})
 					if not mu_v.is_empty():
-						mu_v["bubble_text"] = "小船停栈道边啦！按[V]出海找汐月~"
+						mu_v["bubble_text"] = "强哥！南滩大坑退潮啦，先去盘坑，再按[V]出海~"
 						mu_v["bubble_timer"] = 8.5
 					if audio_synth != null:
 						audio_synth.play_sfx("chime")
@@ -1342,6 +1436,26 @@ func _sync_all_entities() -> void:
 		if not alive_fr.has(fid_s):
 			_forage_props[fid_s].queue_free()
 			_forage_props.erase(fid_s)
+
+	var alive_pit: Dictionary = {}
+	for pit in sim.tidal_pits:
+		var pit_id: int = int(pit["id"])
+		alive_pit[pit_id] = true
+		var p_prop: WorldPropNode
+		if not _pit_props.has(pit_id):
+			p_prop = _make_prop("tidal_pit", pit)
+			p_prop.z_index = -1
+			_pit_props[pit_id] = p_prop
+		else:
+			p_prop = _pit_props[pit_id]
+			p_prop.data = pit
+		p_prop.visible = sim.is_sector_unlocked(String(pit.get("sector", "home_bay")))
+		var pbase_y: float = float(pit.get("y", TerrainData.sample_height(float(pit["x"]), float(pit["z"]))))
+		p_prop.position = TerrainData.world_to_25d(float(pit["x"]), maxf(pbase_y, sim.tide_height - 0.12), float(pit["z"]))
+	for pit_id in _pit_props.keys():
+		if not alive_pit.has(pit_id):
+			_pit_props[pit_id].queue_free()
+			_pit_props.erase(pit_id)
 
 	var alive_fg: Dictionary = {}
 	for fg in sim.fishing_spots:
