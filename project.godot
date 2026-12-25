@@ -8,7 +8,7 @@ config_version=5
 
 config/name="强哥的一生 · 潮起十年渔港梦"
 config/description="2.5D watercolor coastal life RPG — Qiang's 10-year harbor journey built with Godot 4"
-config/version="4.0.0-web"
+config/version="4.0.1-web"
 run/main_scene="res://scenes/MainIsland.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"

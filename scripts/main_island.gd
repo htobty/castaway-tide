@@ -843,7 +843,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				SaveManager.save_audio_prefs(audio_synth.get_volumes(), hud.save_dir_override)
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		var kc: int = event.keycode
+		var kc: int = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
 		if hud.is_any_modal_open():
 			match kc:
 				KEY_ESCAPE:

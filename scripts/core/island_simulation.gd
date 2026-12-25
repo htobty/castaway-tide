@@ -1371,10 +1371,10 @@ func can_enter_position(xz: Vector2) -> Dictionary:
 
 
 const CREW_CAMP_SPOTS: Array = [
-	Vector2(13.8, -17.2),
-	Vector2(21.4, -15.4),
-	Vector2(11.6, -12.6),
-	Vector2(18.6, -10.8),
+	Vector2(11.0, -15.5),
+	Vector2(18.5, -7.5),
+	Vector2(5.5, -14.5),
+	Vector2(14.5, 3.0),
 ]
 
 
@@ -2661,7 +2661,7 @@ func get_next_milestone() -> Dictionary:
 		if is_chapter_unlocked(3) and not has_raft:
 			return {"icon": "raft_sailing", "text": "浅海造木筏探双岛", "target_pos": Vector2(33.5, -15.5)}
 		if has_auctionable_treasure() and auctions_won == 0:
-			return {"icon": "portrait_npc_haiwei", "text": "码头找大金链/海味姐竞价", "target_pos": Vector2(25.5, -13.5)}
+			return {"icon": "portrait_npc_haiwei", "text": "东湾码头找大金链/海味姐竞价", "target_pos": Vector2(26.5, -8.5)}
 		if seafood_caught.is_empty():
 			return {"icon": "forage_pool", "text": "退潮盘大坑挖第一桶鲜", "target_pos": Vector2(15.5, -30.0) if not tidal_pits.is_empty() else get_nearest_exposed_forage_pos()}
 		if gold < 45 and not has_equip("TideRake") and not has_raft:
@@ -4435,7 +4435,12 @@ func _tick_vitals_and_buildings(game_hrs: float, scaled_dt: float) -> void:
 			else:
 				cat_state["is_moving"] = false
 
-	# v3.0 Tick Stardew-style 6 villagers: gentle stroll, pause/face player nearby, ambient speech bubbles
+	# Tick Stardew-style 8 villagers: gentle stroll with separation guard, pause/face player nearby, non-overlapping bubbles
+	var any_bubble_active: bool = false
+	for vs_chk in villagers.values():
+		if float(vs_chk.get("bubble_timer", 0.0)) > 0.0:
+			any_bubble_active = true
+			break
 	for vdef in VillagerDatabase.VILLAGERS:
 		var vid_t: String = String(vdef["id"])
 		if not is_sector_unlocked(String(vdef["sector"])):
@@ -4448,19 +4453,20 @@ func _tick_vitals_and_buildings(game_hrs: float, scaled_dt: float) -> void:
 		var d_p: float = vp.distance_to(player_pos)
 		vs["bubble_cd"] = float(vs.get("bubble_cd", 20.0)) - scaled_dt
 		if float(vs["bubble_cd"]) <= 0.0:
-			if d_p < 14.0 and not in_raft:
+			if d_p < 11.0 and not in_raft and not any_bubble_active:
 				var bubbles: Array = vdef.get("ambient_bubbles", [])
 				if not bubbles.is_empty():
 					var bidx: int = int(vs.get("bubble_idx", 0)) % bubbles.size()
 					vs["bubble_text"] = String(bubbles[bidx])
 					vs["bubble_timer"] = 4.2
 					vs["bubble_idx"] = (bidx + 1) % bubbles.size()
+					any_bubble_active = true
 				vs["bubble_cd"] = _rng.randf_range(18.0, 28.0)
 			else:
 				vs["bubble_cd"] = 6.0
 		if float(vs.get("bubble_timer", 0.0)) > 0.0:
 			vs["bubble_timer"] = maxf(0.0, float(vs["bubble_timer"]) - scaled_dt)
-		if d_p < 2.4 and not in_raft:
+		if d_p < 2.6 and not in_raft:
 			vs["is_moving"] = false
 			vs["facing_left"] = player_pos.x < vp.x
 			continue
@@ -4471,12 +4477,26 @@ func _tick_vitals_and_buildings(game_hrs: float, scaled_dt: float) -> void:
 				vs["is_moving"] = false
 			else:
 				var to_home: Vector2 = home_p - vp
-				vs["dir"] = (to_home.angle() + _rng.randf_range(-0.5, 0.5)) if to_home.length() > 2.2 else _rng.randf_range(0.0, TAU)
+				vs["dir"] = (to_home.angle() + _rng.randf_range(-0.5, 0.5)) if to_home.length() > 2.0 else _rng.randf_range(0.0, TAU)
 				vs["is_moving"] = true
 		if bool(vs.get("is_moving", false)):
 			var ang_v: float = float(vs.get("dir", 0.0))
-			var cand_v: Vector2 = vp + Vector2(cos(ang_v), sin(ang_v)) * 0.75 * scaled_dt
-			if cand_v.distance_to(home_p) <= 2.6 and TerrainData.sample_height(cand_v.x, cand_v.y) >= maxf(0.75, tide_height + 0.25):
+			var cand_v: Vector2 = vp + Vector2(cos(ang_v), sin(ang_v)) * 0.72 * scaled_dt
+			var blocked_v: bool = cand_v.distance_to(home_p) > 2.4 or TerrainData.sample_height(cand_v.x, cand_v.y) < maxf(0.65, tide_height + 0.25) or cand_v.distance_to(player_pos) < 2.2
+			if not blocked_v:
+				for other_vid in villagers.keys():
+					if String(other_vid) == vid_t:
+						continue
+					var ov: Dictionary = villagers[other_vid]
+					if cand_v.distance_to(Vector2(float(ov["x"]), float(ov["z"]))) < 4.0:
+						blocked_v = true
+						break
+			if not blocked_v:
+				for nd in nodes:
+					if int(nd["ch"]) > 0 and cand_v.distance_to(Vector2(float(nd["x"]), float(nd["z"]))) < 1.8:
+						blocked_v = true
+						break
+			if not blocked_v:
 				vs["x"] = cand_v.x
 				vs["z"] = cand_v.y
 				if absf(cos(ang_v)) > 0.08:

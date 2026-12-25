@@ -2566,7 +2566,7 @@ func _initialize() -> void:
 		"Cozy milestone guides fresh Day 1 to South Beach Tidal Pit and treasure holders to Dock Auction"
 	)
 
-	# 155. All 8 villagers spawn on dry shore and stay well spaced apart
+	# 155. All 8 villagers spawn on dry shore and stay generously spread across distinct island zones (>= 10.0m apart)
 	var v_dry_spaced: bool = true
 	for i155 in range(VillagerDatabase.VILLAGERS.size()):
 		var va155: Dictionary = VillagerDatabase.VILLAGERS[i155]
@@ -2575,9 +2575,9 @@ func _initialize() -> void:
 			v_dry_spaced = false
 		for j155 in range(i155 + 1, VillagerDatabase.VILLAGERS.size()):
 			var pb155: Vector2 = VillagerDatabase.VILLAGERS[j155]["home_pos"]
-			if pa155.distance_to(pb155) < 3.0:
+			if pa155.distance_to(pb155) < 10.0:
 				v_dry_spaced = false
-	_assert_true(v_dry_spaced, "All 8 villagers stand on dry shore (h >= 0.55m) with >= 3.0m mutual spacing")
+	_assert_true(v_dry_spaced, "All 8 villagers stand on dry shore (h >= 0.55m) with >= 10.0m mutual spacing across distinct zones")
 
 	# 156. SaveManager v14 round-trips tidal_pits, auctions_won, pits_cleared, reputation, life_values & last_festival_day
 	var s156_a: IslandSimulation = IslandSimulation.new(1560)
