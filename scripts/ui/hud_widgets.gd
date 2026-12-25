@@ -186,6 +186,8 @@ class VitalsBadgesWidget:
 			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("item_uni_bowl"), Color("#D6994B"))
 		if sim.has_buff("sail_bounty"):
 			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("item_seafood_feast"), Color("#3E8285"))
+		if sim.has_buff("hot_spring"):
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("hot_spring_pool"), Color("#36B8B0"))
 		if bool(v.get("sheltered", false)):
 			bx = _draw_buff_chip(bx, iy, "shelter", null, Color("#4F8E65"))
 		if bool(v.get("warmed", false)):
@@ -539,15 +541,47 @@ class ClockTideMinimapWidget:
 				]), Color("#D85346"))
 				draw_line(opp + Vector2(-1.2, -3.8), opp + Vector2(-1.2, 3.5), Color("#FAF6EC"), 1.2, true)
 
-		# Mist fog veils over locked outer sea sectors
-		for sid in ["east_reef", "south_coral", "west_mist", "north_lighthouse"]:
-			if sim.is_sector_unlocked(sid):
+		# Mist fog veils over locked outer sea sectors (all 5 outer islands)
+		for sid in TerrainData.SEA_SECTOR_ORDER:
+			if String(sid) == "home_bay" or sim.is_sector_unlocked(String(sid)):
 				continue
 			var sec: Dictionary = TerrainData.SEA_SECTORS[sid]
 			var scp: Vector2 = _world_to_mini(sec["center"].x, sec["center"].y)
 			draw_circle(scp, 16.5, Color(0.92, 0.94, 0.92, 0.66))
 			draw_arc(scp, 16.5, 0.0, TAU, 20, Color(0.68, 0.72, 0.68, 0.75), 1.0, true)
 			draw_circle(scp, 2.2, Color("#6D7470"))
+
+		# Azure hot spring dot on 6th island when unlocked
+		if sim.is_sector_unlocked("spring_isle"):
+			var hsp: Vector2 = _world_to_mini(TerrainData.HOT_SPRING_POS.x, TerrainData.HOT_SPRING_POS.y)
+			draw_circle(hsp, 4.0 + sin(anim_time * 3.4) * 0.6, Color(0.36, 0.92, 0.90, 0.52))
+			draw_circle(hsp, 2.1, Color("#EBFBF9"))
+
+		# Living villager dots on unlocked islands (warm coral)
+		for vdef in VillagerDatabase.VILLAGERS:
+			var vsec: String = String(vdef["sector"])
+			if not sim.is_sector_unlocked(vsec):
+				continue
+			var vid_m: String = String(vdef["id"])
+			var vst: Dictionary = sim.villagers.get(vid_m, {})
+			if not vst.is_empty():
+				var vp_m: Vector2 = _world_to_mini(float(vst["x"]), float(vst["z"]))
+				draw_circle(vp_m, 2.2, Color("#E06B58"))
+				draw_circle(vp_m, 1.0, Color("#FFF7E8"))
+
+		# Moored player boat marker so players always see where their boat is parked
+		if not sim.in_raft:
+			for bm in sim.buildings:
+				if bm["type"] == "Raft":
+					var rmp: Vector2 = _world_to_mini(float(bm["x"]), float(bm["z"]))
+					draw_circle(rmp, 3.8 + sin(anim_time * 4.5) * 0.7, Color(1.0, 0.92, 0.55, 0.48))
+					draw_colored_polygon(PackedVector2Array([
+						rmp + Vector2(0, -3.5), rmp + Vector2(3.2, 2.4), rmp + Vector2(-3.2, 2.4)
+					]), Color("#FAF6EC"))
+					draw_polyline(PackedVector2Array([
+						rmp + Vector2(0, -3.5), rmp + Vector2(3.2, 2.4), rmp + Vector2(-3.2, 2.4), rmp + Vector2(0, -3.5)
+					]), Color("#2D6B70"), 1.0, true)
+					break
 
 		if not sim.buried_treasure.is_empty():
 			var btp: Vector2 = _world_to_mini(float(sim.buried_treasure["x"]), float(sim.buried_treasure["z"]))

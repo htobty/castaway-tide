@@ -185,6 +185,12 @@ func _draw() -> void:
 			_draw_sand_spout()
 		"buried_treasure":
 			_draw_buried_treasure()
+		"villager":
+			_draw_villager()
+		"hot_spring":
+			_draw_hot_spring()
+		"village_board":
+			_draw_village_board()
 
 
 func _draw_resource_node() -> void:
@@ -599,6 +605,85 @@ func _draw_outpost() -> void:
 		_draw_sprite("outpost_flag_wild", 3.95, 0.90, Vector2.ZERO, false, sway)
 
 
+func _draw_villager() -> void:
+	var vid: String = String(data.get("id", ""))
+	var vdef: Dictionary = VillagerDatabase.get_villager(vid)
+	if vdef.is_empty():
+		return
+	var vs: Dictionary = sim.villagers.get(vid, {})
+	if vs.is_empty():
+		return
+	var vp: Vector2 = Vector2(float(vs["x"]), float(vs["z"]))
+	var dp: float = sim.player_pos.distance_to(vp)
+	var sp: String = String(vdef.get("sprite", "npc_mu"))
+	var flip: bool = bool(vs.get("facing_left", false))
+	if dp < 6.0 and not sim.in_raft:
+		flip = sim.player_pos.x < vp.x
+	var moving: bool = bool(vs.get("is_moving", false))
+	var bob: float = absf(sin(anim_time * (7.2 if moving else 2.6) + float(vid.hash() % 11))) * (4.0 if moving else 1.6)
+	var accent: Color = vdef.get("accent", Color(0.32, 0.72, 0.74))
+	_draw_soft_shadow(0.76, 0.42, Vector2.ZERO, 0.26)
+	_draw_ring(0.95 + sin(anim_time * 2.2) * 0.06, Color(accent.r, accent.g, accent.b, 0.42), 1.8)
+	_draw_sprite(sp, 3.0, 0.94, Vector2(0.0, -bob), flip, sin(anim_time * 3.0) * (0.035 if moving else 0.012))
+
+	var q_ready: bool = sim.can_deliver_villager_quest(vid)
+	var unread_chat: bool = int(vs.get("last_talk_day", 0)) < sim.day
+	if q_ready:
+		var ey: float = -3.35 * S - absf(sin(anim_time * 6.5)) * 5.0
+		draw_circle(Vector2(0.0, ey), 10.5, Color("#FFF7DC"))
+		draw_arc(Vector2(0.0, ey), 10.5, 0.0, TAU, 24, Color("#D89A24"), 2.0, true)
+		var fb: Font = UITheme.get_serif_bold()
+		draw_string(fb, Vector2(-4.0, ey + 6.0), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#C06818"))
+	elif unread_chat and dp < 12.0:
+		var ey2: float = -3.28 * S - absf(sin(anim_time * 3.2)) * 3.0
+		draw_circle(Vector2(0.0, ey2), 8.5, Color(0.98, 0.96, 0.90, 0.92))
+		draw_arc(Vector2(0.0, ey2), 8.5, 0.0, TAU, 20, Color(accent.r, accent.g, accent.b, 0.72), 1.6, true)
+		var fr: Font = UITheme.get_serif_bold()
+		draw_string(fr, Vector2(-6.5, ey2 + 4.0), "···", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, accent.darkened(0.2))
+
+	var btimer: float = float(vs.get("bubble_timer", 0.0))
+	var btext: String = String(vs.get("bubble_text", ""))
+	if btimer > 0.0 and not btext.is_empty() and dp < 20.0:
+		var ba: float = clampf(minf(btimer, 1.0) * 1.15, 0.0, 0.96)
+		var fb_b: Font = UITheme.get_serif_reg()
+		var tw: float = fb_b.get_string_size(btext, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var bw: float = maxf(88.0, tw + 22.0)
+		var bh: float = 28.0
+		var by: float = -4.25 * S
+		var rect_b: Rect2 = Rect2(Vector2(-bw * 0.5, by - bh), Vector2(bw, bh))
+		draw_rect(rect_b, Color(0.98, 0.96, 0.90, ba * 0.96), true)
+		draw_rect(rect_b, Color(0.55, 0.45, 0.34, ba * 0.65), false, 1.5)
+		draw_string(fb_b, Vector2(-tw * 0.5, by - 9.0), btext, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.18, 0.15, 0.12, ba))
+	elif dp < 6.5 and not sim.in_raft:
+		var hearts: int = sim.get_villager_heart_count(vid)
+		var htxt: String = "%s %d♥" % [String(vdef["name"]), hearts]
+		var fn: Font = UITheme.get_serif_bold()
+		var nw: float = fn.get_string_size(htxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var rect_n: Rect2 = Rect2(Vector2(-(nw + 14.0) * 0.5, -3.72 * S), Vector2(nw + 14.0, 22.0))
+		draw_rect(rect_n, Color(0.16, 0.14, 0.12, 0.72), true)
+		draw_string(fn, Vector2(-nw * 0.5, -3.72 * S + 15.5), htxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#FAF6EC"))
+
+
+func _draw_hot_spring() -> void:
+	var gp: float = 0.68 + 0.32 * sin(anim_time * 2.2)
+	_draw_soft_shadow(2.9, 1.65, Vector2.ZERO, 0.24)
+	_draw_ring(2.75 + sin(anim_time * 1.8) * 0.12, Color(0.45, 0.94, 0.90, 0.48 * gp), 2.2)
+	_draw_radial_glow(Vector2(0.0, -0.5 * S), 4.2 * S, Color(0.42, 0.96, 0.92, 0.065 * gp), 14)
+	_draw_sprite("hot_spring_pool", 4.1, 0.76, Vector2.ZERO, false, 0.0)
+	for si in range(8):
+		var sp: float = fmod(anim_time * 0.34 + float(si) * 0.125, 1.0)
+		var sx: float = sin(anim_time * 1.5 + float(si) * 1.9) * (16.0 + sp * 20.0) + (float(si % 3) - 1.0) * 20.0
+		var sy: float = -18.0 - sp * 68.0
+		draw_circle(Vector2(sx, sy), 6.0 + sp * 11.0, Color(0.95, 0.99, 1.0, (1.0 - sp) * 0.26))
+
+
+func _draw_village_board() -> void:
+	_draw_soft_shadow(1.15, 0.60, Vector2.ZERO, 0.26)
+	if sim.has_any_villager_quest_ready():
+		_draw_ring(1.35 + sin(anim_time * 3.4) * 0.12, Color(1.0, 0.86, 0.36, 0.68), 2.2)
+	_draw_sprite("village_board", 2.95, 0.90, Vector2.ZERO, false, 0.0)
+
+
 func _draw_building() -> void:
 	var btype: String = data.get("type", "")
 	var bid: int = int(data.get("id", 0))
@@ -619,13 +704,21 @@ func _draw_building() -> void:
 			var bob_r: float = sin(anim_time * 2.2 + float(bid)) * 3.5
 			var is_sloop: bool = (not is_ghost) and sim.boat_tier >= 2
 			if not is_ghost:
-				_draw_ring((2.35 if is_sloop else 2.0) + sin(anim_time * 2.2) * 0.14, Color(1.0, 0.90, 0.56, 0.45) if sim.boat_tier >= 3 else Color(0.84, 0.98, 1.0, 0.38), 2.2)
-				if sim.boat_tier >= 3:
-					_draw_radial_glow(Vector2(0.0, -2.0 * S), 4.2 * S, Color(1.0, 0.80, 0.32, 0.06), 14)
+				var pulse_r: float = 0.55 + 0.45 * sin(anim_time * 2.8)
+				_draw_ring((2.45 if is_sloop else 2.20) + sin(anim_time * 2.2) * 0.16, Color(1.0, 0.90, 0.52, 0.52 + 0.25 * pulse_r) if sim.boat_tier >= 3 else Color(0.55, 0.97, 0.94, 0.46 + 0.30 * pulse_r), 2.6)
+				_draw_radial_glow(Vector2(0.0, -1.6 * S), 3.8 * S, Color(1.0, 0.86, 0.42, 0.068 * pulse_r), 12)
 			if is_sloop:
-				_draw_sprite("fishing_sloop", 4.6, 0.82, Vector2(0.0, bob_r), false, sin(anim_time * 1.5) * 0.025)
+				_draw_sprite("fishing_sloop", 4.6, 0.82, Vector2.ZERO + Vector2(0.0, bob_r), false, sin(anim_time * 1.5) * 0.025)
 			else:
-				_draw_sprite("raft_docked", 3.1, 0.80, Vector2(0.0, bob_r), false, sin(anim_time * 1.6) * 0.03)
+				_draw_sprite("raft_docked", 3.1, 0.80, Vector2.ZERO + Vector2(0.0, bob_r), false, sin(anim_time * 1.6) * 0.03)
+			if not is_ghost and not sim.in_raft and sim.player_pos.distance_to(Vector2(float(data.get("x", 0.0)), float(data.get("z", 0.0)))) < 24.0:
+				var fn_r: Font = UITheme.get_serif_bold()
+				var lbl_r: String = "◆ 小渔舟 [V]"
+				var lw_r: float = fn_r.get_string_size(lbl_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+				var r_y: float = -3.45 * S + bob_r
+				draw_rect(Rect2(Vector2(-(lw_r + 14.0) * 0.5, r_y), Vector2(lw_r + 14.0, 22.0)), Color(0.11, 0.34, 0.38, 0.88), true)
+				draw_rect(Rect2(Vector2(-(lw_r + 14.0) * 0.5, r_y), Vector2(lw_r + 14.0, 22.0)), Color(0.62, 0.94, 0.88, 0.82), false, 1.3)
+				draw_string(fn_r, Vector2(-lw_r * 0.5, r_y + 15.5), lbl_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#FAF6EC"))
 		"SeafoodKitchen":
 			if not is_ghost:
 				_draw_radial_glow(Vector2(0.0, -1.2 * S), 4.6 * S, Color(1.0, 0.72, 0.30, 0.065), 16)

@@ -104,8 +104,8 @@ void fragment() {
 	_ocean_sprite.texture = white_tex
 	_ocean_sprite.centered = false
 	_ocean_sprite.material = _ocean_mat
-	_ocean_sprite.position = Vector2(-190.0 * TerrainData.PPU, -180.0 * TerrainData.PPU * TerrainData.OBLIQUE_Y)
-	_ocean_sprite.scale = Vector2(380.0 * TerrainData.PPU * 0.5, 360.0 * TerrainData.PPU * TerrainData.OBLIQUE_Y * 0.5)
+	_ocean_sprite.position = Vector2(-240.0 * TerrainData.PPU, -230.0 * TerrainData.PPU * TerrainData.OBLIQUE_Y)
+	_ocean_sprite.scale = Vector2(480.0 * TerrainData.PPU * 0.5, 460.0 * TerrainData.PPU * TerrainData.OBLIQUE_Y * 0.5)
 	_ocean_sprite.z_index = 0
 	add_child(_ocean_sprite)
 
@@ -389,8 +389,8 @@ func draw_surface_overlay(target: Node2D) -> void:
 			target.draw_line(p0, p1, crisp_cyan, 3.2, true)
 
 	# Watercolor sea-fog mist veils & dotted arc boundaries over locked outer sea sectors
-	for sid in ["east_reef", "south_coral", "west_mist", "north_lighthouse"]:
-		if sim.is_sector_unlocked(sid):
+	for sid in TerrainData.SEA_SECTOR_ORDER:
+		if String(sid) == "home_bay" or sim.is_sector_unlocked(String(sid)):
 			continue
 		var sec: Dictionary = TerrainData.SEA_SECTORS[sid]
 		var sc: Vector2 = sec["center"]

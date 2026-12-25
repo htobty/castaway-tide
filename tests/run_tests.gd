@@ -715,25 +715,31 @@ func _initialize() -> void:
 		"Sandbar (48, 2) is unwalkable at High Tide (+0.55m) and exposed at Spring Low Tide (-0.60m)"
 	)
 
-	# 56. Geography & M1/M2 spawn validity (16 forage spots incl. WestMistReef, 10 fishing spots, WestMistReef island)
+	# 56. Geography & M1/M2/v3 spawn validity (18 forage spots incl. WestMistReef & AzureSpringIsle, 12 fishing spots)
 	var s56: IslandSimulation = IslandSimulation.new(901)
-	var forage_ok: bool = s56.forage_spots.size() == 16
+	var forage_ok: bool = s56.forage_spots.size() == 18
 	var west_forage_cnt: int = 0
+	var spring_forage_cnt: int = 0
 	for fs in s56.forage_spots:
 		var fh: float = TerrainData.sample_height(float(fs["x"]), float(fs["z"]))
 		if fh < -0.55 or fh > 0.35:
 			forage_ok = false
 		if String(fs.get("sector", "")) == "west_mist":
 			west_forage_cnt += 1
-	var fish_ok: bool = s56.fishing_spots.size() == 10
+		elif String(fs.get("sector", "")) == "spring_isle":
+			spring_forage_cnt += 1
+	var fish_ok: bool = s56.fishing_spots.size() == 12
 	for fg in s56.fishing_spots:
 		var gh: float = TerrainData.sample_height(float(fg["x"]), float(fg["z"]))
 		if gh > -0.80:
 			fish_ok = false
 	var west_peak: float = TerrainData.sample_height(TerrainData.WEST_ISLAND.x, TerrainData.WEST_ISLAND.y)
+	var spring_peak: float = TerrainData.sample_height(TerrainData.SPRING_ISLAND.x, TerrainData.SPRING_ISLAND.y)
 	_assert_true(
-		forage_ok and west_forage_cnt >= 2 and fish_ok and west_peak > 1.0 and TerrainData.sample_biome(TerrainData.WEST_ISLAND.x, TerrainData.WEST_ISLAND.y) == "WestMistReef",
-		"16 forage spots (incl. 2 on WestMistReef) in intertidal band, 10 deep-water fishing spots <= -0.80m, WestMistReef peak > 1.0m"
+		forage_ok and west_forage_cnt >= 2 and spring_forage_cnt >= 2 and fish_ok
+		and west_peak > 1.0 and TerrainData.sample_biome(TerrainData.WEST_ISLAND.x, TerrainData.WEST_ISLAND.y) == "WestMistReef"
+		and spring_peak > 1.0 and TerrainData.sample_biome(TerrainData.SPRING_ISLAND.x, TerrainData.SPRING_ISLAND.y) == "AzureSpringIsle",
+		"18 forage spots (incl. WestMistReef & AzureSpringIsle) in intertidal band, 12 fishing spots <= -0.80m, peaks > 1.0m"
 	)
 
 	# 57. Low-tide foraging exposure, codex tracking, TideRake bonus, high-tide refresh
@@ -895,7 +901,7 @@ func _initialize() -> void:
 		"Merchant ship prompt triggers from both SE beach and boat and sets open_merchant action"
 	)
 
-	# 65. Cozy M1 milestone progression from foraging -> merchant -> raft -> sector -> boat Lv.2 -> kitchen
+	# 65. Cozy M1/v3 milestone progression from foraging -> merchant -> raft -> sector -> Xiyue -> boat Lv.2 -> kitchen
 	var s65: IslandSimulation = IslandSimulation.new(911)
 	s65.cozy_mode = true
 	var m_1: String = String(s65.get_next_milestone().get("icon", ""))
@@ -906,13 +912,15 @@ func _initialize() -> void:
 	s65.buildings.append({"id": 920, "type": "Raft", "x": 36.0, "z": -18.0, "y": -0.2, "dur": 180.0, "max_dur": 180.0, "is_lit": false, "fuel": 0.0, "water": 0.0, "fish": 0})
 	var m_4: String = String(s65.get_next_milestone().get("icon", ""))
 	s65.unlocked_sectors["east_reef"] = true
+	var m_5a: String = String(s65.get_next_milestone().get("icon", ""))
+	s65.villagers["villager_xiyue"]["pts"] = 40
 	var m_5: String = String(s65.get_next_milestone().get("icon", ""))
 	s65.boat_tier = 2
 	var m_6: String = String(s65.get_next_milestone().get("icon", ""))
 	_assert_true(
 		m_1 == "forage_pool" and m_2 == "merchant_ship" and m_3 == "raft_sailing"
-		and m_4 == "item_compass" and m_5 == "fishing_sloop" and m_6 == "seafood_kitchen",
-		"Cozy M1 milestones guide foraging -> merchant -> raft -> sector -> boat Lv.2 -> kitchen"
+		and m_4 == "item_compass" and m_5a == "npc_xiyue" and m_5 == "fishing_sloop" and m_6 == "seafood_kitchen",
+		"Cozy milestones guide foraging -> merchant -> raft -> sector -> Xiyue -> boat Lv.2 -> kitchen"
 	)
 
 	# 66. M2 database has 4 crew members, 4 outposts, and 4 new harbor buildings
@@ -1171,7 +1179,7 @@ func _initialize() -> void:
 	var m_crew: String = String(s81.get_next_milestone()["icon"])
 	s81.crew_members = {"fisher_lang": true, "captain_lao": true}
 	var m_sec: String = String(s81.get_next_milestone()["icon"])
-	s81.unlocked_sectors = {"home_bay": true, "east_reef": true, "south_coral": true, "west_mist": true, "north_lighthouse": true}
+	s81.unlocked_sectors = {"home_bay": true, "east_reef": true, "south_coral": true, "west_mist": true, "north_lighthouse": true, "spring_isle": true}
 	var m_out: String = String(s81.get_next_milestone()["icon"])
 	_assert_true(
 		m_trib == "fish_market_stall" and m_bar == "crew_barracks"
@@ -2109,11 +2117,11 @@ func _initialize() -> void:
 	var s127_c: IslandSimulation = IslandSimulation.new(1272)
 	var ok127_leg: bool = SaveManager.deserialize_sim(s127_c, legacy127)
 	_assert_true(
-		ok127 and int(ser127["version"]) == 12 and s127_b.facing_dir == "up"
+		ok127 and int(ser127["version"]) >= 12 and s127_b.facing_dir == "up"
 		and is_equal_approx(float(s127_b.seafood_records.get("GoldenTuna", 0.0)), 18.6)
 		and not s127_b.buried_treasure.is_empty() and String(s127_b.cat_state["state"]) == "sleep"
 		and ok127_leg and s127_c.facing_dir == "side" and s127_c.cat_state.has("state"),
-		"SaveManager v12 round-trips records, treasure, facing_dir, cat state, and loads legacy v11 saves safely"
+		"SaveManager v12/v13 round-trips records, treasure, facing_dir, cat state, and loads legacy v11 saves safely"
 	)
 
 	# 128. All new v2.0 animation sprites exist and load non-null with crisp fill heights
@@ -2131,6 +2139,169 @@ func _initialize() -> void:
 		if SpriteLibrary.get_tex(String(vk)) == null:
 			missing_v2.append(vk)
 	_assert_true(missing_v2.is_empty(), "All %d v2.0 animation sprites load cleanly (missing=%s)" % [v2_keys.size(), str(missing_v2)])
+
+	# 129. Cozy harbor starter pre-builds pier + moored raft and unlocks east_reef Day 1
+	var s129: IslandSimulation = IslandSimulation.new(1290)
+	s129.setup_cozy_harbor_starter()
+	var has_pier129: bool = s129.count_building_type("WoodenPier") >= 1
+	var has_raft129: bool = s129.count_building_type("Raft") >= 1
+	var east_ok129: bool = s129.is_sector_unlocked("east_reef")
+	# Calling twice must be idempotent
+	s129.setup_cozy_harbor_starter()
+	_assert_true(
+		s129.cozy_mode and has_pier129 and has_raft129 and east_ok129
+		and s129.count_building_type("Raft") == 1 and s129.count_building_type("WoodenPier") == 1,
+		"setup_cozy_harbor_starter() idempotently creates starter pier + raft and unlocks east_reef"
+	)
+
+	# 130. quick_board_or_dock() and fast_sail_to_sector() navigate smoothly across unlocked islands
+	var s130: IslandSimulation = IslandSimulation.new(1300)
+	s130.setup_cozy_harbor_starter()
+	var qb1: Dictionary = s130.quick_board_or_dock()
+	var in_raft_after_qb: bool = s130.in_raft
+	var fs_locked: Dictionary = s130.fast_sail_to_sector("west_mist")
+	var fs_east: Dictionary = s130.fast_sail_to_sector("east_reef")
+	var in_east: bool = TerrainData.get_sector_for_pos(s130.player_pos.x, s130.player_pos.y) == "east_reef"
+	var qb_dock: Dictionary = s130.quick_board_or_dock()
+	var all_sail_dock_ok: bool = true
+	for sec_k in TerrainData.SEA_SECTOR_ORDER:
+		var sp_k: Vector2 = TerrainData.SEA_SECTORS[String(sec_k)]["sail_pos"]
+		for t_k in [-0.50, 0.60]:
+			s130.tide_height = float(t_k)
+			if not TerrainData.is_sailable(sp_k.x, sp_k.y, float(t_k)) or s130.find_nearby_dock_pos(sp_k) == Vector2.INF:
+				all_sail_dock_ok = false
+	_assert_true(
+		bool(qb1.get("ok", false)) and in_raft_after_qb
+		and not bool(fs_locked.get("ok", false))
+		and bool(fs_east.get("ok", false)) and in_east
+		and bool(qb_dock.get("ok", false)) and not s130.in_raft
+		and all_sail_dock_ok,
+		"quick_board_or_dock(), fast_sail_to_sector(), and all 6 sail_pos dock cleanly at both low (-0.50m) and high (+0.60m) tide"
+	)
+
+	# 131. 6th island spring_isle + interactive hot_spring_pool restores vitals, grants 8h buff & enforces cooldown
+	var s131: IslandSimulation = IslandSimulation.new(1310)
+	var sp_locked: Dictionary = s131.use_hot_spring()
+	s131.unlock_sector("spring_isle", false)
+	s131.vitals["hp"] = 35.0
+	s131.vitals["hyd"] = 20.0
+	s131.vitals["san"] = 40.0
+	s131.vitals["temp"] = 32.0
+	s131.vitals["wet"] = 90.0
+	var sp_ok: Dictionary = s131.use_hot_spring()
+	var sp_cd: Dictionary = s131.use_hot_spring()
+	_assert_true(
+		not bool(sp_locked.get("ok", false))
+		and bool(sp_ok.get("ok", false))
+		and is_equal_approx(float(s131.vitals["hp"]), 100.0)
+		and is_equal_approx(float(s131.vitals["hyd"]), 100.0)
+		and is_equal_approx(float(s131.vitals["san"]), 100.0)
+		and is_equal_approx(float(s131.vitals["temp"]), 37.0)
+		and is_equal_approx(float(s131.vitals["wet"]), 0.0)
+		and s131.has_buff("hot_spring")
+		and not bool(sp_cd.get("ok", false)),
+		"use_hot_spring() restores full vitals, grants 8h hot_spring buff, and enforces 6h cooldown"
+	)
+
+	# 132. Villager daily talk (+8), gift tiers (loved +25, liked +12, neutral +5), caps & EchoConch rejection
+	var s132: IslandSimulation = IslandSimulation.new(1320)
+	var t1: Dictionary = s132.talk_villager("villager_mu")
+	var t2: Dictionary = s132.talk_villager("villager_mu")
+	s132.inventory["EchoConch"] = 1
+	var g_conch: Dictionary = s132.gift_villager("villager_mu", "EchoConch")
+	s132.inventory["Plank"] = 2
+	var g_loved: Dictionary = s132.gift_villager("villager_mu", "Plank")
+	var g_dup: Dictionary = s132.gift_villager("villager_mu", "Plank")
+	s132.inventory["Stick"] = 1
+	var g_liked: Dictionary = s132.gift_villager("villager_lan", "WildBerry")
+	s132.inventory["WildBerry"] = 1
+	var g_liked_ok: Dictionary = s132.gift_villager("villager_lan", "WildBerry")
+	s132.inventory["Stone"] = 1
+	var g_neut: Dictionary = s132.gift_villager("villager_lang", "Stone")
+	_assert_true(
+		int(t1.get("pts_added", 0)) == 8 and int(t2.get("pts_added", 0)) == 0
+		and not bool(g_conch.get("ok", false))
+		and bool(g_loved.get("ok", false)) and int(g_loved.get("pts_added", 0)) == 25 and String(g_loved.get("tier", "")) == "loved"
+		and not bool(g_dup.get("ok", false))
+		and not bool(g_liked.get("ok", false))
+		and bool(g_liked_ok.get("ok", false)) and int(g_liked_ok.get("pts_added", 0)) == 12
+		and bool(g_neut.get("ok", false)) and int(g_neut.get("pts_added", 0)) == 5,
+		"Villager talk (+8/day), gift tiers (loved +25, liked +12, neutral +5), daily cap & EchoConch block work"
+	)
+
+	# 133. Heart events: Xiyue 2♥ unlocks spring_isle, 4♥ unlocks south_coral; Linglan 4♥ star_tide; Barton 4♥ +15 power
+	var s133: IslandSimulation = IslandSimulation.new(1330)
+	s133.villagers["villager_xiyue"]["pts"] = 35
+	s133.talk_villager("villager_xiyue")
+	var xy_2h_ok: bool = s133.is_sector_unlocked("spring_isle") and not s133.is_sector_unlocked("south_coral")
+	s133.villagers["villager_xiyue"]["pts"] = 75
+	s133.day = 2
+	s133.talk_villager("villager_xiyue")
+	var xy_4h_ok: bool = s133.is_sector_unlocked("south_coral")
+	s133.villagers["villager_linglan"]["pts"] = 75
+	s133.talk_villager("villager_linglan")
+	var pwr_before: int = s133.get_fleet_power()
+	s133.villagers["villager_barton"]["pts"] = 75
+	s133.talk_villager("villager_barton")
+	var pwr_after: int = s133.get_fleet_power()
+	_assert_true(
+		xy_2h_ok and xy_4h_ok and s133.star_tide_unlocked and s133.barton_blessing and (pwr_after - pwr_before == 15),
+		"Heart events unlock spring_isle (Xiyue 2♥), south_coral (Xiyue 4♥), star_tide (Linglan 4♥), and +15 fleet power (Barton 4♥)"
+	)
+
+	# 134. Villager wishlist quest grants +30 hearts, gold & reward item once
+	var s134: IslandSimulation = IslandSimulation.new(1340)
+	s134.inventory["Plank"] = 3
+	var can_q: bool = s134.can_deliver_villager_quest("villager_mu")
+	var gold0: int = s134.gold
+	var qr1: Dictionary = s134.complete_villager_quest("villager_mu")
+	var qr2: Dictionary = s134.complete_villager_quest("villager_mu")
+	_assert_true(
+		can_q and bool(qr1.get("ok", false)) and not bool(qr2.get("ok", false))
+		and int(qr1.get("pts_added", 0)) == 30 and s134.gold == gold0 + 65
+		and int(s134.villagers["villager_mu"]["pts"]) == 30 and bool(s134.villagers["villager_mu"]["quest_done"]),
+		"Villager wishlist quest awards +30 hearts, gold & item once and prevents duplicate turn-in"
+	)
+
+	# 135. SaveManager v13 round-trips villagers, hot_spring_cd_until, barton_blessing & loads v12 safely
+	var s135_a: IslandSimulation = IslandSimulation.new(1350)
+	s135_a.villagers["villager_xiyue"]["pts"] = 48
+	s135_a.villagers["villager_xiyue"]["quest_done"] = true
+	s135_a.villagers["villager_xiyue"]["discovered_loved"] = ["SeaUrchin"]
+	s135_a.hot_spring_cd_until = 14.5
+	s135_a.barton_blessing = true
+	var ser135: Dictionary = SaveManager.serialize_sim(s135_a)
+	var s135_b: IslandSimulation = IslandSimulation.new(1351)
+	var ok135: bool = SaveManager.deserialize_sim(s135_b, ser135)
+	var leg135: Dictionary = ser135.duplicate(true)
+	leg135["version"] = 12
+	leg135.erase("villagers")
+	leg135.erase("hot_spring_cd_until")
+	leg135.erase("barton_blessing")
+	var s135_c: IslandSimulation = IslandSimulation.new(1352)
+	var ok135_leg: bool = SaveManager.deserialize_sim(s135_c, leg135)
+	_assert_true(
+		ok135 and int(ser135["version"]) == 13
+		and int(s135_b.villagers["villager_xiyue"]["pts"]) == 48
+		and bool(s135_b.villagers["villager_xiyue"]["quest_done"])
+		and is_equal_approx(s135_b.hot_spring_cd_until, 14.5)
+		and s135_b.barton_blessing
+		and ok135_leg and s135_c.villagers.size() == 6 and not s135_c.barton_blessing,
+		"SaveManager v13 round-trips villagers, hot spring cooldown, barton_blessing & migrates v12 saves cleanly"
+	)
+
+	# 136. All 14 new v3.0 sprites & portraits load non-null
+	var v3_keys: Array = [
+		"portrait_npc_mu", "portrait_npc_lan", "portrait_npc_lang",
+		"portrait_npc_xiyue", "portrait_npc_linglan", "portrait_npc_barton",
+		"hot_spring_pool", "village_board",
+		"npc_mu", "npc_lan", "npc_lang", "npc_xiyue", "npc_linglan", "npc_barton",
+	]
+	var missing_v3: Array = []
+	for vk3 in v3_keys:
+		if SpriteLibrary.get_tex(String(vk3)) == null:
+			missing_v3.append(vk3)
+	_assert_true(missing_v3.is_empty(), "All %d v3.0 villager & spring sprites load cleanly (missing=%s)" % [v3_keys.size(), str(missing_v3)])
 
 	SpriteLibrary.clear_caches()
 	UITheme.clear_caches()

@@ -21,7 +21,7 @@ static func serialize_sim(sim: IslandSimulation) -> Dictionary:
 	var dt: Dictionary = Time.get_datetime_dict_from_system()
 	var saved_at: String = "%02d-%02d %02d:%02d" % [int(dt.get("month", 1)), int(dt.get("day", 1)), int(dt.get("hour", 0)), int(dt.get("minute", 0))]
 	return {
-		"version": 12,
+		"version": 13,
 		"saved_at": saved_at,
 		"day": sim.day,
 		"hour": sim.hour,
@@ -60,6 +60,9 @@ static func serialize_sim(sim: IslandSimulation) -> Dictionary:
 		"last_tribute_day": sim.last_tribute_day,
 		"active_expedition": sim.active_expedition.duplicate(true),
 		"completed_expeditions": sim.completed_expeditions,
+		"villagers": sim.villagers.duplicate(true),
+		"hot_spring_cd_until": sim.hot_spring_cd_until,
+		"barton_blessing": sim.barton_blessing,
 		"player_pos": [sim.player_pos.x, sim.player_pos.y],
 		"facing_left": sim.facing_left,
 		"facing_dir": sim.facing_dir,
@@ -219,6 +222,22 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 	else:
 		sim.active_expedition = {}
 	sim.completed_expeditions = int(data.get("completed_expeditions", 0))
+	sim.active_villager_id = ""
+	sim.hot_spring_cd_until = float(data.get("hot_spring_cd_until", 0.0))
+	sim.barton_blessing = bool(data.get("barton_blessing", false))
+	sim._init_villagers()
+	if data.has("villagers") and typeof(data["villagers"]) == TYPE_DICTIONARY:
+		for vid in data["villagers"].keys():
+			if sim.villagers.has(vid) and typeof(data["villagers"][vid]) == TYPE_DICTIONARY:
+				var src_v: Dictionary = data["villagers"][vid]
+				var dst_v: Dictionary = sim.villagers[vid]
+				dst_v["pts"] = int(src_v.get("pts", dst_v["pts"]))
+				dst_v["last_talk_day"] = int(src_v.get("last_talk_day", 0))
+				dst_v["last_gift_day"] = int(src_v.get("last_gift_day", 0))
+				dst_v["quest_done"] = bool(src_v.get("quest_done", false))
+				dst_v["event2_done"] = bool(src_v.get("event2_done", false))
+				dst_v["event4_done"] = bool(src_v.get("event4_done", false))
+				dst_v["discovered_loved"] = src_v.get("discovered_loved", []).duplicate(true)
 	sim.active_story = {}
 
 	var pp: Array = data.get("player_pos", [TerrainData.PLAYER_SPAWN.x, TerrainData.PLAYER_SPAWN.y])

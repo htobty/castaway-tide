@@ -11,8 +11,8 @@ func _process(delta: float) -> void:
 		return
 	var has_fog: bool = false
 	if terrain_view.sim != null:
-		for sid in ["east_reef", "south_coral", "west_mist", "north_lighthouse"]:
-			if not terrain_view.sim.is_sector_unlocked(sid):
+		for sid in TerrainData.SEA_SECTOR_ORDER:
+			if String(sid) != "home_bay" and not terrain_view.sim.is_sector_unlocked(String(sid)):
 				has_fog = true
 				break
 	var active: bool = terrain_view.show_flood_ring or has_fog

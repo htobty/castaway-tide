@@ -27,6 +27,7 @@ const DISCOVERY_BIOMES: Dictionary = {
 	"NorthLighthouse": {"name": "北侧灯塔礁岛", "sub": "海风长守 · 旧电台守望塔"},
 	"SouthCoralAtoll": {"name": "南侧珊瑚环礁", "sub": "星潮秘境 · 荧光贝壳湾"},
 	"WestMistReef": {"name": "西侧迷雾渔礁", "sub": "深海渔场 · 珍珠与金枪鱼秘境"},
+	"AzureSpringIsle": {"name": "苍青温泉岛", "sub": "竹影热泉 · 铃兰婆婆的海景汤屋"},
 }
 
 var cozy_mode: bool = false
@@ -70,6 +71,12 @@ var last_tribute_day: int = 1
 var active_expedition: Dictionary = {}
 var completed_expeditions: int = 0
 var patrol_angle: float = 0.0
+
+# v3.0 Stardew-style Villagers & Azure Hot Spring Isle
+var villagers: Dictionary = {}
+var active_villager_id: String = ""
+var hot_spring_cd_until: float = 0.0
+var barton_blessing: bool = false
 
 var in_raft: bool = false
 var raft_id: int = -1
@@ -220,6 +227,10 @@ func init_new_game() -> void:
 	active_expedition = {}
 	completed_expeditions = 0
 	patrol_angle = 0.0
+	active_villager_id = ""
+	hot_spring_cd_until = 0.0
+	barton_blessing = false
+	_init_villagers()
 	in_raft = false
 	raft_id = -1
 	lighthouse_repaired = false
@@ -324,6 +335,13 @@ func _populate_world() -> void:
 	_add_nodes("ShipwreckCrate", [[-66, -34]], 2)
 	_add_nodes("TideClamRock", [[-58, -28]], 2)
 
+	# Azure Spring Isle (6th island) resources
+	_add_nodes("BambooCluster", [[63, 69], [73, 68], [66, 73]], 3)
+	_add_nodes("HerbTuft", [[71, 63], [64, 62]], 2)
+	_add_nodes("PalmTree", [[75, 62], [61, 65]], 3)
+	_add_nodes("ShipwreckCrate", [[74, 72]], 2)
+	_add_nodes("TideClamRock", [[51, 67]], 2)
+
 	_add_drift("PlasticBottle", "PlasticBottle", 1, 20.5, -16.2, true, 0.4)
 	_add_drift("Driftwood", "Plank", 2, 16.8, -23.2, true, 1.9)
 	_add_drift("VineBundle", "Vine", 3, -20.0, -22.0, true, 3.1)
@@ -354,8 +372,8 @@ func _populate_world() -> void:
 	# Starter bubbling beach sand-spout so players spot interactive foraging action immediately
 	sand_spouts.append({
 		"id": _next_id,
-		"x": 24.2,
-		"z": -20.5,
+		"x": 21.8,
+		"z": -22.5,
 		"ttl": 65.0,
 		"seed": 1.1,
 	})
@@ -377,7 +395,7 @@ func _populate_world() -> void:
 		})
 		_next_id += 1
 
-	# 16 verified intertidal foraging blind-box pools across all 5 islands & sandbar
+	# 18 verified intertidal foraging blind-box pools across all 6 islands & sandbar
 	var f_defs: Array = [
 		[20.5, -26.5, "beach_pool", 0.35, "home_bay"],
 		[25.5, -24.5, "beach_pool", 0.30, "home_bay"],
@@ -395,6 +413,8 @@ func _populate_world() -> void:
 		[-18.3, 32.2, "reef_pool", 0.24, "home_bay"],
 		[-57.4, -17.4, "mist_pool", 0.22, "west_mist"],
 		[-60.2, -35.8, "mist_pool", 0.22, "west_mist"],
+		[54.0, 61.0, "spring_pool", 0.25, "spring_isle"],
+		[66.0, 79.0, "spring_pool", 0.25, "spring_isle"],
 	]
 	for fd in f_defs:
 		forage_spots.append({
@@ -411,7 +431,7 @@ func _populate_world() -> void:
 		})
 		_next_id += 1
 
-	# 10 offshore deep-water fishing grounds across all 5 sea sectors (depth <= -0.80m)
+	# 12 offshore deep-water fishing grounds across all 6 sea sectors (depth <= -0.80m)
 	var fish_grounds: Array = [
 		[37.0, -27.0, 1, "海鸥湾浅渔场", "home_bay"],
 		[10.0, -44.0, 1, "南风银鲷滩", "home_bay"],
@@ -423,6 +443,8 @@ func _populate_world() -> void:
 		[-48.0, -16.0, 3, "翡翠迷雾渔场", "west_mist"],
 		[-86.0, -14.0, 3, "金枪鱼暗流", "west_mist"],
 		[6.0, 74.0, 3, "北塔深海渔场", "north_lighthouse"],
+		[62.0, 46.0, 2, "温泉暖流渔场", "spring_isle"],
+		[78.0, 48.0, 3, "星砂深海渔场", "spring_isle"],
 	]
 	for fg in fish_grounds:
 		fishing_spots.append({
@@ -797,7 +819,8 @@ func forage_spot(spot_id: int, quality: int = 0) -> Dictionary:
 		var sz: float = float(s["z"])
 		var has_rake: bool = has_equip("TideRake")
 		var luck_buff: bool = has_buff("forage_luck")
-		var rare_boost: float = (0.16 if has_rake else 0.0) + (0.20 if luck_buff else 0.0)
+		var spring_buff: bool = has_buff("hot_spring")
+		var rare_boost: float = (0.16 if has_rake else 0.0) + (0.20 if luck_buff else 0.0) + (0.18 if spring_buff else 0.0)
 		var amt: int = 1 + (1 if has_rake else 0) + (1 if (luck_buff and _rng.randf() < 0.5) else 0)
 		var streak_gold: int = 0
 		if quality >= 2:
@@ -825,6 +848,15 @@ func forage_spot(spot_id: int, quality: int = 0) -> Dictionary:
 				if roll < 0.26 + rare_boost * 0.5:
 					caught_id = "PearlOyster"
 				elif roll < 0.68:
+					caught_id = "SeaUrchin"
+				else:
+					caught_id = "RazorClam"
+			"spring_pool":
+				if roll < 0.30 + rare_boost * 0.5:
+					caught_id = "PearlOyster"
+				elif roll < 0.62:
+					caught_id = "LuminousSquid"
+				elif roll < 0.85:
 					caught_id = "SeaUrchin"
 				else:
 					caught_id = "RazorClam"
@@ -1366,6 +1398,15 @@ func get_solid_obstacles(include_cat: bool = true) -> Array:
 		if bool(crew_members.get(String(cdef["id"]), false)):
 			var cp: Vector2 = CREW_CAMP_SPOTS[ci % CREW_CAMP_SPOTS.size()]
 			obs.append({"pos": cp, "r": 0.78, "kind": "crew"})
+	if is_sector_unlocked("spring_isle"):
+		obs.append({"pos": TerrainData.HOT_SPRING_POS, "r": 1.65, "kind": "hot_spring"})
+	for vdef in VillagerDatabase.VILLAGERS:
+		var vid: String = String(vdef["id"])
+		if not is_sector_unlocked(String(vdef["sector"])):
+			continue
+		var vs: Dictionary = villagers.get(vid, {})
+		if not vs.is_empty():
+			obs.append({"pos": Vector2(float(vs["x"]), float(vs["z"])), "r": 0.78, "kind": "villager"})
 	if include_cat and not cat_state.is_empty():
 		obs.append({"pos": Vector2(float(cat_state.get("x", 16.5)), float(cat_state.get("z", -16.0))), "r": 1.15, "kind": "cat"})
 	return obs
@@ -1443,7 +1484,7 @@ func move_player(raw_dir: Vector2, delta: float, sprinting: bool = false) -> Dic
 		return {"moved": false, "dist": 0.0, "in_water": true, "blocked_fog": not fog_hit_r.is_empty(), "fog_msg": fog_hit_r}
 
 	var in_w: bool = (not is_on_wooden_pier(old_pos)) and (h_now < tide_height - 0.06)
-	var spd: float = 7.4 * (1.45 if sprinting else 1.0) * (0.62 if in_w else 1.0)
+	var spd: float = 7.4 * (1.45 if sprinting else 1.0) * (1.20 if has_buff("hot_spring") else 1.0) * (0.62 if in_w else 1.0)
 	var step_w: float = spd * delta
 	var min_walk_h: float = tide_height - 0.44
 	var obs_list: Array = get_solid_obstacles(true)
@@ -1533,11 +1574,11 @@ func find_walkable_approach(target_xz: Vector2) -> Vector2:
 
 
 func find_nearby_dock_pos(pos: Vector2) -> Vector2:
-	var shore: Vector2 = TerrainData.find_nearby_shore(pos, tide_height)
+	var shore: Vector2 = TerrainData.find_nearby_shore(pos, tide_height, 5.8)
 	if shore != Vector2.INF:
 		return shore
 	var best_p: Vector2 = Vector2.INF
-	var best_d: float = 5.6
+	var best_d: float = 5.8
 	for b in buildings:
 		if String(b["type"]) == "WoodenPier":
 			var bp: Vector2 = Vector2(float(b["x"]), float(b["z"]))
@@ -1565,7 +1606,7 @@ func count_building_type(btype: String) -> int:
 
 
 func get_fleet_power() -> int:
-	var pwr: int = 10 + (boat_tier - 1) * 12 + count_building_type("WatchTower") * 12 + count_building_type("CargoWarehouse") * 10 + count_building_type("ArchipelagoMonument") * 25
+	var pwr: int = 10 + (boat_tier - 1) * 12 + count_building_type("WatchTower") * 12 + count_building_type("CargoWarehouse") * 10 + count_building_type("ArchipelagoMonument") * 25 + (15 if barton_blessing else 0)
 	for c in ItemDatabase.CREW_ROSTER:
 		if bool(crew_members.get(String(c["id"]), false)):
 			pwr += int(c.get("power", 0))
@@ -2258,6 +2299,58 @@ func get_nearest_prompt() -> Dictionary:
 				"label": "[E] 领取船员收益 (+%d 金)" % harbor_tribute_gold if has_t else "[E] 与「%s」交谈（舰队）" % String(cdef["name"]),
 			}
 
+	# Stardew-style 6 Story Villagers (on unlocked islands)
+	for vdef in VillagerDatabase.VILLAGERS:
+		var vid_p: String = String(vdef["id"])
+		if not is_sector_unlocked(String(vdef["sector"])):
+			continue
+		var vs_p: Dictionary = villagers.get(vid_p, {})
+		if vs_p.is_empty():
+			continue
+		var vp: Vector2 = Vector2(float(vs_p["x"]), float(vs_p["z"]))
+		var dist_v: float = player_pos.distance_to(vp)
+		if dist_v <= 3.6 and dist_v - 1.1 < best_d:
+			best_d = maxf(0.14, dist_v - 1.1)
+			var q_ready: bool = can_deliver_villager_quest(vid_p)
+			var vname: String = String(vdef["name"])
+			best = {
+				"kind": "villager", "id": -1, "villager_id": vid_p,
+				"wx": vp.x, "wz": vp.y,
+				"wy": maxf(TerrainData.sample_height(vp.x, vp.y), tide_height) + 2.0,
+				"short": ("交付心愿·%s" % vname) if q_ready else vname,
+				"icon": String(vdef["sprite"]),
+				"label": ("[E] 交付心愿委托 · %s" % vname) if q_ready else ("[E] 与 %s 聊天 (%d♥)" % [vname, get_villager_heart_count(vid_p)]),
+			}
+
+	# Village Bulletin Board (opens [N] Villager Directory)
+	var vb_pos: Vector2 = Vector2(16.8, -14.8)
+	var dist_vb: float = player_pos.distance_to(vb_pos)
+	if dist_vb <= 3.1 and dist_vb - 0.5 < best_d:
+		best_d = maxf(0.18, dist_vb - 0.5)
+		best = {
+			"kind": "village_board", "id": -1,
+			"wx": vb_pos.x, "wz": vb_pos.y,
+			"wy": maxf(TerrainData.sample_height(vb_pos.x, vb_pos.y), tide_height) + 1.9,
+			"short": "岛民布告栏",
+			"icon": "village_board",
+			"label": "[E] 查看岛民布告栏 [N]",
+		}
+
+	# Azure Spring Isle Hot Spring Pool
+	if is_sector_unlocked("spring_isle"):
+		var dist_hs: float = player_pos.distance_to(TerrainData.HOT_SPRING_POS)
+		if dist_hs <= 4.8 and dist_hs - 1.0 < best_d:
+			best_d = maxf(0.16, dist_hs - 1.0)
+			var on_cd: bool = total_hours < hot_spring_cd_until
+			best = {
+				"kind": "hot_spring", "id": -1,
+				"wx": TerrainData.HOT_SPRING_POS.x, "wz": TerrainData.HOT_SPRING_POS.y,
+				"wy": maxf(TerrainData.sample_height(TerrainData.HOT_SPRING_POS.x, TerrainData.HOT_SPRING_POS.y), tide_height) + 1.6,
+				"short": "温泉歇息中" if on_cd else "泡海景温泉",
+				"icon": "hot_spring_pool",
+				"label": "[E] 温泉蓄热中（余%.1fh）" % maxf(0.1, hot_spring_cd_until - total_hours) if on_cd else "[E] 浸泡海景温泉（回满状态+8h元气）",
+			}
+
 	# Cat-sniffed buried beach treasure!
 	if not buried_treasure.is_empty():
 		var tx_b: float = float(buried_treasure.get("x", 0.0))
@@ -2521,6 +2614,8 @@ func get_next_milestone() -> Dictionary:
 			return {"icon": "raft_sailing", "text": "浅海造木筏出海打鱼", "target_pos": Vector2(33.5, -15.5)}
 		if unlocked_sectors.size() < 2:
 			return {"icon": "item_compass", "text": "按[G]海图开拓外海", "target_pos": TerrainData.MERCHANT_POS}
+		if boat_tier < 2 and is_sector_unlocked("east_reef") and not bool(unlocked_sectors.get("spring_isle", false)) and has_raft and get_villager_heart_count("villager_xiyue") < 2:
+			return {"icon": "npc_xiyue", "text": "按[V]出海东礁找汐月", "target_pos": Vector2(72.0, 7.0)}
 		if boat_tier < 2:
 			return {"icon": "fishing_sloop", "text": "商船升级Lv.2双帆船", "target_pos": TerrainData.MERCHANT_POS}
 		var has_kitchen: bool = false
@@ -2538,8 +2633,8 @@ func get_next_milestone() -> Dictionary:
 			return {"icon": "crew_barracks", "text": "建水手酒馆组建舰队", "target_pos": Vector2.INF}
 		if crew_members.size() < 2:
 			return {"icon": "crew_fisher", "text": "按[L]招募渔港船员", "target_pos": Vector2.INF}
-		if unlocked_sectors.size() < 5:
-			return {"icon": "item_golden_tuna", "text": "开拓全部五片渔场", "target_pos": TerrainData.MERCHANT_POS}
+		if unlocked_sectors.size() < 6:
+			return {"icon": "item_golden_tuna", "text": "开拓全部六座群岛", "target_pos": TerrainData.MERCHANT_POS}
 		if outposts.size() < 4:
 			return {"icon": "outpost_flag_wild", "text": "远征收复外岛据点(%d/4)" % outposts.size(), "target_pos": _get_nearest_unconquered_outpost_pos()}
 		if count_building_type("ArchipelagoMonument") == 0:
@@ -2821,6 +2916,13 @@ func execute_interact(prompt: Dictionary = {}) -> Dictionary:
 			return interact_outpost(String(target.get("outpost_id", "")))
 		"crew_npc":
 			return interact_crew_npc(String(target.get("crew_id", "")))
+		"villager":
+			return interact_villager(String(target.get("villager_id", "")))
+		"village_board":
+			pending_ui_action = "open_villagers"
+			return {"ok": true, "ui": "open_villagers", "msg": "打开岛民名录与心愿簿"}
+		"hot_spring":
+			return use_hot_spring()
 		"cabin":
 			pending_ui_action = "open_cabin"
 			return {"ok": true, "ui": "open_cabin", "msg": "打开沉船舱室"}
@@ -3888,6 +3990,7 @@ func _tick_vitals_and_buildings(game_hrs: float, scaled_dt: float) -> void:
 				[TerrainData.NORTH_ISLAND, 14.0, "north_lighthouse"],
 				[TerrainData.SOUTH_ISLAND, 14.0, "south_coral"],
 				[TerrainData.WEST_ISLAND, 14.0, "west_mist"],
+				[TerrainData.SPRING_ISLAND, 15.0, "spring_isle"],
 			]
 			var best_c: Vector2 = Vector2.ZERO
 			var best_sd: float = 99999.0
@@ -4270,6 +4373,56 @@ func _tick_vitals_and_buildings(game_hrs: float, scaled_dt: float) -> void:
 			else:
 				cat_state["is_moving"] = false
 
+	# v3.0 Tick Stardew-style 6 villagers: gentle stroll, pause/face player nearby, ambient speech bubbles
+	for vdef in VillagerDatabase.VILLAGERS:
+		var vid_t: String = String(vdef["id"])
+		if not is_sector_unlocked(String(vdef["sector"])):
+			continue
+		var vs: Dictionary = villagers.get(vid_t, {})
+		if vs.is_empty():
+			continue
+		var vp: Vector2 = Vector2(float(vs["x"]), float(vs["z"]))
+		var home_p: Vector2 = vdef["home_pos"]
+		var d_p: float = vp.distance_to(player_pos)
+		vs["bubble_cd"] = float(vs.get("bubble_cd", 20.0)) - scaled_dt
+		if float(vs["bubble_cd"]) <= 0.0:
+			if d_p < 14.0 and not in_raft:
+				var bubbles: Array = vdef.get("ambient_bubbles", [])
+				if not bubbles.is_empty():
+					var bidx: int = int(vs.get("bubble_idx", 0)) % bubbles.size()
+					vs["bubble_text"] = String(bubbles[bidx])
+					vs["bubble_timer"] = 4.2
+					vs["bubble_idx"] = (bidx + 1) % bubbles.size()
+				vs["bubble_cd"] = _rng.randf_range(18.0, 28.0)
+			else:
+				vs["bubble_cd"] = 6.0
+		if float(vs.get("bubble_timer", 0.0)) > 0.0:
+			vs["bubble_timer"] = maxf(0.0, float(vs["bubble_timer"]) - scaled_dt)
+		if d_p < 2.4 and not in_raft:
+			vs["is_moving"] = false
+			vs["facing_left"] = player_pos.x < vp.x
+			continue
+		vs["move_t"] = float(vs.get("move_t", 2.0)) - scaled_dt
+		if float(vs["move_t"]) <= 0.0:
+			vs["move_t"] = _rng.randf_range(2.2, 4.8)
+			if _rng.randf() < 0.45:
+				vs["is_moving"] = false
+			else:
+				var to_home: Vector2 = home_p - vp
+				vs["dir"] = (to_home.angle() + _rng.randf_range(-0.5, 0.5)) if to_home.length() > 2.2 else _rng.randf_range(0.0, TAU)
+				vs["is_moving"] = true
+		if bool(vs.get("is_moving", false)):
+			var ang_v: float = float(vs.get("dir", 0.0))
+			var cand_v: Vector2 = vp + Vector2(cos(ang_v), sin(ang_v)) * 0.75 * scaled_dt
+			if cand_v.distance_to(home_p) <= 2.6 and TerrainData.sample_height(cand_v.x, cand_v.y) >= maxf(0.75, tide_height + 0.25):
+				vs["x"] = cand_v.x
+				vs["z"] = cand_v.y
+				if absf(cos(ang_v)) > 0.08:
+					vs["facing_left"] = cos(ang_v) < 0.0
+			else:
+				vs["is_moving"] = false
+				vs["dir"] = ang_v + PI * 0.85
+
 
 func use_item(item_id: String) -> Dictionary:
 	if count_item(item_id) <= 0:
@@ -4318,3 +4471,351 @@ func use_item(item_id: String) -> Dictionary:
 		emit_fx("heal", player_pos.x, player_pos.y, item_id, int(d3.get("heal", 0)), "pickup")
 		return {"ok": true, "msg": "使用 %s" % d3.get("name", item_id)}
 	return {"ok": false, "msg": ""}
+
+
+# ==============================================================================
+# v3.0 Zero-Friction Boating, Fast Sail, Hot Spring & Stardew-Style Villagers
+# ==============================================================================
+
+func setup_cozy_harbor_starter() -> void:
+	cozy_mode = true
+	unlocked_sectors["east_reef"] = true
+	var has_pier: bool = false
+	var has_raft: bool = false
+	for b in buildings:
+		var bt: String = String(b["type"])
+		if bt == "WoodenPier" and Vector2(float(b["x"]), float(b["z"])).distance_to(TerrainData.STARTER_PIER_POS) < 6.0:
+			has_pier = true
+		elif bt == "Raft":
+			has_raft = true
+	if not has_pier:
+		var pd: Dictionary = ItemDatabase.get_building("WoodenPier")
+		buildings.append({
+			"id": _next_id,
+			"type": "WoodenPier",
+			"x": TerrainData.STARTER_PIER_POS.x,
+			"z": TerrainData.STARTER_PIER_POS.y,
+			"y": TerrainData.sample_height(TerrainData.STARTER_PIER_POS.x, TerrainData.STARTER_PIER_POS.y),
+			"dur": float(pd.get("max_dur", 150.0)),
+			"max_dur": float(pd.get("max_dur", 150.0)),
+			"is_lit": false, "fuel": 0.0, "water": 0.0, "fish": 0, "cd_until": 0.0,
+		})
+		_next_id += 1
+	if not has_raft:
+		var rd: Dictionary = ItemDatabase.get_building("Raft")
+		raft_id = _next_id
+		buildings.append({
+			"id": _next_id,
+			"type": "Raft",
+			"x": TerrainData.STARTER_RAFT_POS.x,
+			"z": TerrainData.STARTER_RAFT_POS.y,
+			"y": TerrainData.sample_height(TerrainData.STARTER_RAFT_POS.x, TerrainData.STARTER_RAFT_POS.y),
+			"dur": float(rd.get("max_dur", 160.0)),
+			"max_dur": float(rd.get("max_dur", 160.0)),
+			"is_lit": false, "fuel": 0.0, "water": 0.0, "fish": 0, "cd_until": 0.0,
+		})
+		_next_id += 1
+		unlock_handbook("build_raft")
+	if villagers.has("villager_mu"):
+		villagers["villager_mu"]["bubble_text"] = "小船停栈道边啦！按[V]出海找汐月~"
+		villagers["villager_mu"]["bubble_timer"] = 8.5
+		villagers["villager_mu"]["bubble_cd"] = 22.0
+
+
+func _find_first_raft_id() -> int:
+	for b in buildings:
+		if String(b["type"]) == "Raft":
+			return int(b["id"])
+	return -1
+
+
+func quick_board_or_dock() -> Dictionary:
+	if in_raft:
+		return board_or_disembark_raft(raft_id)
+	var rid: int = _find_first_raft_id()
+	if rid < 0:
+		set_toast("还没有渔船！请先在建造菜单 [B] 打造远航木筏", true)
+		return {"ok": false, "msg": "尚未拥有渔船"}
+	return board_or_disembark_raft(rid)
+
+
+func fast_sail_to_sector(sector_id: String) -> Dictionary:
+	if not TerrainData.SEA_SECTORS.has(sector_id):
+		return {"ok": false, "msg": "未知海域"}
+	if not is_sector_unlocked(sector_id):
+		var sname_l: String = String(TerrainData.SEA_SECTORS[sector_id]["name"])
+		var msg_l: String = "请先开拓「%s」海域后再扬帆前往！" % sname_l
+		set_toast(msg_l, true)
+		return {"ok": false, "msg": msg_l}
+	var rid: int = _find_first_raft_id()
+	if rid < 0:
+		set_toast("请先拥有渔船或切换悠闲渔港模式！", true)
+		return {"ok": false, "msg": "尚未拥有渔船"}
+	var sec: Dictionary = TerrainData.SEA_SECTORS[sector_id]
+	var dest: Vector2 = sec.get("sail_pos", TerrainData.STARTER_RAFT_POS)
+	in_raft = true
+	raft_id = rid
+	player_pos = dest
+	for b in buildings:
+		if int(b["id"]) == rid:
+			b["x"] = dest.x
+			b["z"] = dest.y
+			b["y"] = TerrainData.sample_height(dest.x, dest.y)
+			break
+	if not TerrainData.is_sailable(player_pos.x, player_pos.y, tide_height):
+		var g_d: Vector2 = TerrainData.sample_height_grad(player_pos.x, player_pos.y)
+		if g_d.length() > 0.001:
+			var sea_d: Vector2 = -g_d.normalized()
+			for dist_n in [1.0, 2.0, 3.0, 4.0]:
+				var np: Vector2 = player_pos + sea_d * float(dist_n)
+				if TerrainData.is_sailable(np.x, np.y, tide_height):
+					player_pos = np
+					break
+	total_hours += 0.35
+	day = int(floor(total_hours / 24.0)) + 1
+	hour = fmod(total_hours, 24.0)
+	recalc_env()
+	emit_fx("splash", player_pos.x, player_pos.y, "", 0, "oar")
+	var msg: String = "扬帆抵达「%s」！按 [V] 或 [E] 即可靠岸登岛" % String(sec["name"])
+	log_event(msg, false, true)
+	return {"ok": true, "sector": sector_id, "pos": player_pos, "msg": msg}
+
+
+func use_hot_spring() -> Dictionary:
+	if not is_sector_unlocked("spring_isle"):
+		return {"ok": false, "msg": "尚未开拓苍青温泉岛"}
+	if total_hours < hot_spring_cd_until:
+		var rem: float = maxf(0.1, hot_spring_cd_until - total_hours)
+		var mw: String = "温泉蓄热中，约 %.1f 小时后可再次浸泡" % rem
+		set_toast(mw, true)
+		return {"ok": false, "msg": mw}
+	hot_spring_cd_until = total_hours + 6.0
+	vitals["hp"] = 100.0
+	vitals["hyd"] = 100.0
+	vitals["san"] = 100.0
+	vitals["temp"] = 37.0
+	vitals["wet"] = 0.0
+	active_buffs["hot_spring"] = 8.0
+	emit_fx("heart", TerrainData.HOT_SPRING_POS.x, TerrainData.HOT_SPRING_POS.y, "温泉元气满满 8h!", 1, "chime")
+	var msg: String = "浸泡海景温泉！状态全满，获「温泉元气」8h（移速+20% 赶海好运+18%）"
+	log_event(msg, false, true)
+	return {"ok": true, "msg": msg}
+
+
+func _init_villagers() -> void:
+	villagers.clear()
+	for vdef in VillagerDatabase.VILLAGERS:
+		var vid: String = String(vdef["id"])
+		var hp: Vector2 = vdef["home_pos"]
+		villagers[vid] = {
+			"x": hp.x,
+			"z": hp.y,
+			"pts": 0,
+			"last_talk_day": 0,
+			"last_gift_day": 0,
+			"quest_done": false,
+			"event2_done": false,
+			"event4_done": false,
+			"discovered_loved": [],
+			"dir": 0.0,
+			"move_t": _rng.randf_range(1.5, 4.0),
+			"is_moving": false,
+			"facing_left": false,
+			"bubble_text": "",
+			"bubble_timer": 0.0,
+			"bubble_cd": _rng.randf_range(4.0, 14.0),
+			"bubble_idx": 0,
+		}
+
+
+func get_villager_heart_count(vid: String) -> int:
+	if not villagers.has(vid):
+		return 0
+	return VillagerDatabase.get_hearts(int(villagers[vid].get("pts", 0)))
+
+
+func can_deliver_villager_quest(vid: String) -> bool:
+	var vdef: Dictionary = VillagerDatabase.get_villager(vid)
+	if vdef.is_empty() or not villagers.has(vid):
+		return false
+	if bool(villagers[vid].get("quest_done", false)):
+		return false
+	var q: Dictionary = vdef.get("quest", {})
+	if q.is_empty():
+		return false
+	return count_item(String(q["item"])) >= int(q["qty"])
+
+
+func has_any_villager_quest_ready() -> bool:
+	for vdef in VillagerDatabase.VILLAGERS:
+		var vid: String = String(vdef["id"])
+		if is_sector_unlocked(String(vdef["sector"])) and can_deliver_villager_quest(vid):
+			return true
+	return false
+
+
+func interact_villager(vid: String) -> Dictionary:
+	var vdef: Dictionary = VillagerDatabase.get_villager(vid)
+	if vdef.is_empty() or not villagers.has(vid):
+		return {"ok": false, "msg": "未找到该岛民"}
+	active_villager_id = vid
+	pending_ui_action = "open_villager"
+	return {"ok": true, "ui": "open_villager", "villager_id": vid, "msg": "与 %s 对话" % String(vdef["name"])}
+
+
+func talk_villager(vid: String) -> Dictionary:
+	var vdef: Dictionary = VillagerDatabase.get_villager(vid)
+	if vdef.is_empty() or not villagers.has(vid):
+		return {"ok": false, "msg": "未找到该岛民"}
+	var vs: Dictionary = villagers[vid]
+	var greets: Array = vdef.get("greetings", ["海风真舒服！"])
+	var gline: String = String(greets[(day + int(vs.get("pts", 0))) % greets.size()])
+	var bonus_pts: int = 0
+	var already: bool = int(vs.get("last_talk_day", 0)) >= day
+	if not already:
+		vs["last_talk_day"] = day
+		bonus_pts = 8
+		vs["pts"] = mini(100, int(vs.get("pts", 0)) + bonus_pts)
+		vitals["san"] = clampf(float(vitals["san"]) + 5.0, 0.0, 100.0)
+	var loved: Array = vdef.get("loved", [])
+	var disc: Array = vs.get("discovered_loved", [])
+	var clue: String = ""
+	for li in loved:
+		if not (li in disc):
+			disc.append(li)
+			vs["discovered_loved"] = disc
+			clue = String(ItemDatabase.get_item(String(li)).get("name", li))
+			break
+	var ev_msgs: Array = _check_villager_heart_events(vid)
+	emit_fx("heart", float(vs["x"]), float(vs["z"]), ("+%d♥" % bonus_pts) if bonus_pts > 0 else "♪", bonus_pts, "chime" if bonus_pts > 0 else "")
+	var msg: String = gline
+	if not clue.is_empty():
+		msg += "\n（听说TA最喜欢「%s」！）" % clue
+	return {
+		"ok": true,
+		"line": msg,
+		"pts_added": bonus_pts,
+		"already_talked": already,
+		"hearts": get_villager_heart_count(vid),
+		"clue": clue,
+		"events": ev_msgs,
+	}
+
+
+func gift_villager(vid: String, item_id: String) -> Dictionary:
+	var vdef: Dictionary = VillagerDatabase.get_villager(vid)
+	if vdef.is_empty() or not villagers.has(vid):
+		return {"ok": false, "msg": "未找到该岛民"}
+	if item_id == "EchoConch":
+		set_toast("回声海螺是珍贵剧情信物，不能赠送哦！", true)
+		return {"ok": false, "msg": "回声海螺不能赠送"}
+	var vs: Dictionary = villagers[vid]
+	if int(vs.get("last_gift_day", 0)) >= day:
+		set_toast("今天已经送过礼物给 %s 啦，明天再来吧！" % String(vdef["name"]), true)
+		return {"ok": false, "msg": "今日已赠礼"}
+	if count_item(item_id) <= 0:
+		set_toast("背包里没有该物品！", true)
+		return {"ok": false, "msg": "物品不足"}
+	remove_item(item_id, 1)
+	vs["last_gift_day"] = day
+	var pts_add: int = 5
+	var tier_s: String = "neutral"
+	var reply: String = "谢谢你的心意，我很开心！"
+	var iname: String = String(ItemDatabase.get_item(item_id).get("name", item_id))
+	if item_id in vdef.get("loved", []):
+		pts_add = 25
+		tier_s = "loved"
+		reply = "哇！「%s」正是我最喜欢的宝贝！太感谢你啦！" % iname
+		var disc: Array = vs.get("discovered_loved", [])
+		if not (item_id in disc):
+			disc.append(item_id)
+			vs["discovered_loved"] = disc
+	elif item_id in vdef.get("liked", []):
+		pts_add = 12
+		tier_s = "liked"
+		reply = "噢，是「%s」！我很喜欢，谢谢船长！" % iname
+	vs["pts"] = mini(100, int(vs.get("pts", 0)) + pts_add)
+	vitals["san"] = clampf(float(vitals["san"]) + (12.0 if tier_s == "loved" else 6.0), 0.0, 100.0)
+	var ev_msgs: Array = _check_villager_heart_events(vid)
+	emit_fx("heart", float(vs["x"]), float(vs["z"]), "+%d♥" % pts_add, pts_add, "victory" if tier_s == "loved" else "chime")
+	log_event("赠礼给 %s（%s）：好感 +%d！" % [String(vdef["name"]), iname, pts_add], false, true)
+	return {
+		"ok": true,
+		"tier": tier_s,
+		"pts_added": pts_add,
+		"hearts": get_villager_heart_count(vid),
+		"reply": reply,
+		"events": ev_msgs,
+	}
+
+
+func complete_villager_quest(vid: String) -> Dictionary:
+	var vdef: Dictionary = VillagerDatabase.get_villager(vid)
+	if vdef.is_empty() or not villagers.has(vid):
+		return {"ok": false, "msg": "未找到该岛民"}
+	var vs: Dictionary = villagers[vid]
+	if bool(vs.get("quest_done", false)):
+		return {"ok": false, "msg": "该心愿委托已完成"}
+	var q: Dictionary = vdef.get("quest", {})
+	var req_id: String = String(q.get("item", ""))
+	var req_qty: int = int(q.get("qty", 1))
+	if count_item(req_id) < req_qty:
+		var rname: String = String(ItemDatabase.get_item(req_id).get("name", req_id))
+		set_toast("还缺少 %s ×%d！" % [rname, req_qty], true)
+		return {"ok": false, "msg": "缺少 %s ×%d" % [rname, req_qty]}
+	remove_item(req_id, req_qty)
+	vs["quest_done"] = true
+	vs["pts"] = mini(100, int(vs.get("pts", 0)) + 30)
+	var rg: int = int(q.get("reward_gold", 50))
+	gold += rg
+	var ri: String = String(q.get("reward_item", ""))
+	var rq: int = int(q.get("reward_qty", 0))
+	if not ri.is_empty() and rq > 0:
+		add_item(ri, rq)
+	vitals["san"] = clampf(float(vitals["san"]) + 15.0, 0.0, 100.0)
+	var ev_msgs: Array = _check_villager_heart_events(vid)
+	emit_fx("discover", float(vs["x"]), float(vs["z"]), "", 0, "victory")
+	var msg: String = "完成 %s 的心愿「%s」：+%d金，好感 +30！" % [String(vdef["name"]), String(q["title"]), rg]
+	log_event(msg, false, true)
+	return {"ok": true, "gold": rg, "pts_added": 30, "hearts": get_villager_heart_count(vid), "events": ev_msgs, "msg": msg}
+
+
+func _check_villager_heart_events(vid: String) -> Array:
+	var out: Array = []
+	var vdef: Dictionary = VillagerDatabase.get_villager(vid)
+	if vdef.is_empty() or not villagers.has(vid):
+		return out
+	var vs: Dictionary = villagers[vid]
+	var hearts: int = get_villager_heart_count(vid)
+	for tier_key in [["event2_done", "heart2_event", 2], ["event4_done", "heart4_event", 4]]:
+		var flag_k: String = String(tier_key[0])
+		var ev_k: String = String(tier_key[1])
+		var need_h: int = int(tier_key[2])
+		if hearts >= need_h and not bool(vs.get(flag_k, false)):
+			var ev: Dictionary = vdef.get(ev_k, {})
+			if ev.is_empty():
+				continue
+			vs[flag_k] = true
+			var eg: int = int(ev.get("reward_gold", 0))
+			if eg > 0:
+				gold += eg
+			var ei: String = String(ev.get("reward_item", ""))
+			var eq: int = int(ev.get("reward_qty", 0))
+			if not ei.is_empty() and eq > 0:
+				add_item(ei, eq)
+			var u_sec: String = String(ev.get("unlock_sector", ""))
+			if not u_sec.is_empty() and not bool(unlocked_sectors.get(u_sec, false)):
+				unlock_sector(u_sec, false)
+			if bool(ev.get("unlock_star_tide", false)):
+				star_tide_unlocked = true
+			if bool(ev.get("barton_blessing", false)):
+				barton_blessing = true
+			var title_s: String = "%s · %d♥剧情「%s」" % [String(vdef["name"]), need_h, String(ev["title"])]
+			story_log.push_front({"kind": "villager", "title": title_s, "text": String(ev["text"])})
+			biome_banner_text = title_s
+			biome_banner_sub = "好感羁绊达成 · 已发放特别奖励"
+			biome_banner_timer = 5.0
+			log_event(title_s, false, true)
+			out.append({"hearts": need_h, "title": String(ev["title"]), "text": String(ev["text"]), "unlock_sector": u_sec})
+	return out
+

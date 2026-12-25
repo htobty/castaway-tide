@@ -22,6 +22,9 @@ var _fishing_props: Dictionary = {}
 var _crew_props: Dictionary = {}
 var _outpost_props: Dictionary = {}
 var _spout_props: Dictionary = {}
+var _villager_props: Dictionary = {}
+var _hot_spring_prop: WorldPropNode
+var _board_prop: WorldPropNode
 var _treasure_prop: WorldPropNode
 var _merchant_prop: WorldPropNode
 var _patrol_prop: WorldPropNode
@@ -63,7 +66,7 @@ var _welcome_shown: bool = false
 
 func _ready() -> void:
 	sim = IslandSimulation.new(20261222)
-	sim.cozy_mode = true
+	sim.setup_cozy_harbor_starter()
 
 	# 1. Camera2D for smooth 2.5D zoom, follow, and typhoon shake
 	cam = Camera2D.new()
@@ -72,7 +75,7 @@ func _ready() -> void:
 	cam.position = TerrainData.world_to_25d(sim.player_pos.x, 0.5, sim.player_pos.y)
 	add_child(cam)
 
-	# 2. Ocean + GPU Shader Smooth 4-Island Archipelago Terrain
+	# 2. Ocean + GPU Shader Smooth 6-Island Archipelago Terrain
 	terrain_view = IslandTerrainView.new()
 	terrain_view.z_index = -10
 	terrain_view.setup(sim)
@@ -104,6 +107,15 @@ func _ready() -> void:
 		TerrainData.sample_height(TerrainData.TOTEM_POS.x, TerrainData.TOTEM_POS.y),
 		TerrainData.TOTEM_POS.y
 	)
+	_hot_spring_prop = _make_prop("hot_spring", {})
+	_hot_spring_prop.position = TerrainData.world_to_25d(
+		TerrainData.HOT_SPRING_POS.x,
+		TerrainData.sample_height(TerrainData.HOT_SPRING_POS.x, TerrainData.HOT_SPRING_POS.y),
+		TerrainData.HOT_SPRING_POS.y
+	)
+	_hot_spring_prop.visible = sim.is_sector_unlocked("spring_isle")
+	_board_prop = _make_prop("village_board", {})
+	_board_prop.position = TerrainData.world_to_25d(16.8, TerrainData.sample_height(16.8, -14.8), -14.8)
 	_merchant_prop = _make_prop("merchant", {})
 	_merchant_prop.position = TerrainData.world_to_25d(TerrainData.MERCHANT_POS.x, sim.tide_height, TerrainData.MERCHANT_POS.y)
 	_patrol_prop = _make_prop("patrol_boat", {"flip": false})
@@ -343,9 +355,69 @@ func _connect_hud_signals() -> void:
 	)
 	hud.cozy_mode_toggled.connect(func(enabled: bool) -> void:
 		sim.cozy_mode = enabled
+		if enabled:
+			sim.setup_cozy_harbor_starter()
 		sim.recalc_env()
 		audio_synth.play_sfx("chime" if enabled else "pickup")
 		hud.refresh_title_meta()
+		_rebuild_entity_caches()
+	)
+	hud.quick_sail_requested.connect(func() -> void:
+		var r: Dictionary = sim.quick_board_or_dock()
+		_drain_fx_events()
+		if not bool(r.get("ok", false)):
+			audio_synth.play_sfx("warn")
+	)
+	hud.fast_sail_sector_requested.connect(func(sector_id: String) -> void:
+		var r: Dictionary = sim.fast_sail_to_sector(sector_id)
+		_drain_fx_events()
+		if bool(r.get("ok", false)):
+			hud.close_all_modals()
+			cam.position = TerrainData.world_to_25d(sim.player_pos.x, maxf(0.0, TerrainData.sample_height(sim.player_pos.x, sim.player_pos.y)), sim.player_pos.y)
+		else:
+			audio_synth.play_sfx("warn")
+	)
+	hud.villager_talk_requested.connect(func(vid: String) -> void:
+		var r: Dictionary = sim.talk_villager(vid)
+		_drain_fx_events()
+		if hud._villager_modal.visible:
+			hud.show_villager_result(vid, String(r.get("line", "")), r.get("events", []))
+	)
+	hud.villager_gift_requested.connect(func(vid: String, item_id: String) -> void:
+		var r: Dictionary = sim.gift_villager(vid, item_id)
+		_drain_fx_events()
+		if not bool(r.get("ok", false)):
+			audio_synth.play_sfx("warn")
+		if hud._villager_modal.visible:
+			hud.show_villager_result(vid, String(r.get("reply", r.get("msg", ""))), r.get("events", []))
+	)
+	hud.villager_quest_requested.connect(func(vid: String) -> void:
+		var r: Dictionary = sim.complete_villager_quest(vid)
+		_drain_fx_events()
+		if not bool(r.get("ok", false)):
+			audio_synth.play_sfx("warn")
+		if hud._villager_modal.visible:
+			hud.show_villager_result(vid, String(r.get("msg", "")), r.get("events", []))
+	)
+	hud.villager_service_requested.connect(func(vid: String) -> void:
+		var vdef: Dictionary = VillagerDatabase.get_villager(vid)
+		var svc: String = String(vdef.get("service", ""))
+		match svc:
+			"hot_spring":
+				var hr: Dictionary = sim.use_hot_spring()
+				_drain_fx_events()
+				if not bool(hr.get("ok", false)):
+					audio_synth.play_sfx("warn")
+				if hud._villager_modal.visible:
+					hud.show_villager_result(vid, String(hr.get("msg", "")), [])
+			"open_merchant":
+				hud.toggle_modal("merchant")
+			"open_craft":
+				hud.toggle_modal("inventory")
+			"open_fleet":
+				hud.toggle_modal("fleet")
+			"open_sea_chart":
+				hud.toggle_modal("chart")
 	)
 	hud.save_slot_requested.connect(func(slot_id: int) -> void:
 		var sr: Dictionary = SaveManager.save_slot(sim, slot_id, hud.save_dir_override)
@@ -391,7 +463,10 @@ func _connect_hud_signals() -> void:
 		_timing_action.clear()
 		_welcome_shown = false
 		_welcome_delay = 0.45 if not _capture_running else -1.0
+		var was_cozy: bool = sim.cozy_mode
 		sim.init_new_game()
+		if was_cozy:
+			sim.setup_cozy_harbor_starter()
 		_last_end_state = "Playing"
 		_rebuild_entity_caches()
 	)
@@ -518,6 +593,8 @@ func _rebuild_entity_caches() -> void:
 		p.queue_free()
 	for p in _spout_props.values():
 		p.queue_free()
+	for p in _villager_props.values():
+		p.queue_free()
 	_node_props.clear()
 	_drift_props.clear()
 	_building_props.clear()
@@ -529,6 +606,7 @@ func _rebuild_entity_caches() -> void:
 	_crew_props.clear()
 	_outpost_props.clear()
 	_spout_props.clear()
+	_villager_props.clear()
 	_sync_all_entities()
 
 
@@ -615,6 +693,16 @@ func _drain_fx_events() -> void:
 				hud.refresh_fleet()
 			else:
 				hud.toggle_modal("fleet")
+		elif act == "open_villager":
+			if hud._villager_modal.visible:
+				hud.refresh_villager_modal(sim.active_villager_id)
+			else:
+				hud.open_villager_modal(sim.active_villager_id)
+		elif act == "open_villagers":
+			if hud._villagers_modal.visible:
+				hud.refresh_villagers_directory()
+			else:
+				hud.toggle_modal("villagers")
 
 
 func _trigger_interact() -> void:
@@ -714,6 +802,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					hud.toggle_modal("chart")
 				KEY_L:
 					hud.toggle_modal("fleet")
+				KEY_N:
+					hud.toggle_modal("villagers")
 				KEY_H, KEY_J:
 					hud.toggle_modal("handbook")
 				KEY_M:
@@ -738,6 +828,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.toggle_modal("chart")
 			KEY_L:
 				hud.toggle_modal("fleet")
+			KEY_N:
+				hud.toggle_modal("villagers")
+			KEY_V:
+				var qr: Dictionary = sim.quick_board_or_dock()
+				_drain_fx_events()
+				if not bool(qr.get("ok", false)):
+					audio_synth.play_sfx("warn")
 			KEY_H, KEY_J:
 				hud.toggle_modal("handbook")
 			KEY_F:
@@ -849,6 +946,16 @@ func _has_interactable_near(xz: Vector2) -> bool:
 		return true
 	if xz.distance_to(TerrainData.MERCHANT_POS) <= 5.5:
 		return true
+	if xz.distance_to(Vector2(16.8, -14.8)) <= 2.8:
+		return true
+	if sim.is_sector_unlocked("spring_isle") and xz.distance_to(TerrainData.HOT_SPRING_POS) <= 4.4:
+		return true
+	for vdef in VillagerDatabase.VILLAGERS:
+		if not sim.is_sector_unlocked(String(vdef["sector"])):
+			continue
+		var vs: Dictionary = sim.villagers.get(String(vdef["id"]), {})
+		if not vs.is_empty() and xz.distance_to(Vector2(float(vs["x"]), float(vs["z"]))) <= 3.0:
+			return true
 	if sim.has_patrol_boat() and xz.distance_to(sim.get_patrol_boat_pos()) <= 4.5:
 		return true
 	for op in ItemDatabase.OUTPOSTS:
@@ -922,7 +1029,10 @@ func _process(delta: float) -> void:
 				if _welcome_delay <= 0.0:
 					_welcome_delay = -1.0
 					_welcome_shown = true
-					fx_layer.spawn_heart_bubble(float(sim.cat_state.get("x", 16.5)), float(sim.cat_state.get("z", -16.0)), "喵~ 退潮啦！去前边沙滩潮池挖第一桶鲜吧")
+					var mu_v: Dictionary = sim.villagers.get("villager_mu", {})
+					if not mu_v.is_empty():
+						mu_v["bubble_text"] = "小船停栈道边啦！按[V]出海找汐月~"
+						mu_v["bubble_timer"] = 8.5
 					if audio_synth != null:
 						audio_synth.play_sfx("chime")
 			if not _timing_action.is_empty():
@@ -1328,6 +1438,26 @@ func _sync_all_entities() -> void:
 		else:
 			_treasure_prop.visible = false
 
+	if _hot_spring_prop != null:
+		_hot_spring_prop.visible = sim.is_sector_unlocked("spring_isle")
+
+	for vdef in VillagerDatabase.VILLAGERS:
+		var vid_s: String = String(vdef["id"])
+		var vs_s: Dictionary = sim.villagers.get(vid_s, {})
+		var vprop: WorldPropNode
+		if not _villager_props.has(vid_s):
+			vprop = _make_prop("villager", {"id": vid_s})
+			_villager_props[vid_s] = vprop
+		else:
+			vprop = _villager_props[vid_s]
+		var unlocked_v: bool = sim.is_sector_unlocked(String(vdef["sector"])) and not vs_s.is_empty()
+		vprop.visible = unlocked_v
+		if unlocked_v:
+			var vx: float = float(vs_s["x"])
+			var vz: float = float(vs_s["z"])
+			var vy: float = maxf(TerrainData.sample_height(vx, vz), sim.tide_height)
+			vprop.position = TerrainData.world_to_25d(vx, vy, vz)
+
 	var sg_ang: float = _anim_time * 0.42
 	_seagull_prop.data["flip"] = (-sin(sg_ang) > 0.0)
 	_seagull_prop.position = TerrainData.world_to_25d(cos(sg_ang) * 26.0, 0.2, sin(sg_ang) * 26.0)
@@ -1369,7 +1499,7 @@ func _run_automated_capture() -> void:
 	sim.recalc_env()
 	sim.gold = 680
 	sim.boat_tier = 3
-	sim.unlocked_sectors = {"home_bay": true, "east_reef": true, "south_coral": true, "west_mist": true, "north_lighthouse": true}
+	sim.unlocked_sectors = {"home_bay": true, "east_reef": true, "spring_isle": true, "south_coral": true, "west_mist": true, "north_lighthouse": true}
 	sim.crew_members = {"fisher_lang": true, "captain_lao": true, "carpenter_mu": true, "vanguard_yan": true}
 	sim.outposts = {"east_reef": true, "south_coral": true, "west_mist": true, "north_lighthouse": true}
 	sim.harbor_tribute_gold = 240

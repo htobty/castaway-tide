@@ -1,48 +1,68 @@
 class_name TerrainData
 extends RefCounted
 
-const WORLD_MIN_X: float = -110.0
-const WORLD_MAX_X: float = 112.0
-const WORLD_MIN_Z: float = -102.0
-const WORLD_MAX_Z: float = 102.0
+const WORLD_MIN_X: float = -132.0
+const WORLD_MAX_X: float = 136.0
+const WORLD_MIN_Z: float = -124.0
+const WORLD_MAX_Z: float = 128.0
 
 const HIGHLAND_PEAK: Vector2 = Vector2(-14.0, 14.0)
 const REEF_CENTER: Vector2 = Vector2(72.0, 0.0)
 const PLAYER_SPAWN: Vector2 = Vector2(18.0, -18.0)
 
-# Archipelago Expansion Landmarks (Multi-Island World)
+# Archipelago Expansion Landmarks (Multi-Island World — 6 Islands)
 const NORTH_ISLAND: Vector2 = Vector2(-22.0, 74.0)
 const LIGHTHOUSE_POS: Vector2 = Vector2(-22.0, 76.0)
 const SOUTH_ISLAND: Vector2 = Vector2(24.0, -72.0)
 const TOTEM_POS: Vector2 = Vector2(24.0, -72.0)
 const WEST_ISLAND: Vector2 = Vector2(-68.0, -28.0)
 const WEST_SHRINE_POS: Vector2 = Vector2(-68.0, -29.0)
+const SPRING_ISLAND: Vector2 = Vector2(68.0, 66.0)
+const HOT_SPRING_POS: Vector2 = Vector2(68.0, 67.5)
 const MERCHANT_POS: Vector2 = Vector2(33.2, -22.4)
 const SHIPWRECK_HATCH_POS: Vector2 = Vector2(73.5, -2.5)
+const STARTER_PIER_POS: Vector2 = Vector2(27.5, -27.5)
+const STARTER_RAFT_POS: Vector2 = Vector2(29.5, -29.5)
 
-const SEA_SECTOR_ORDER: Array = ["home_bay", "east_reef", "south_coral", "west_mist", "north_lighthouse"]
+const SEA_SECTOR_ORDER: Array = ["home_bay", "east_reef", "spring_isle", "south_coral", "west_mist", "north_lighthouse"]
 const SEA_SECTORS: Dictionary = {
 	"home_bay": {
 		"name": "主岛近海湾",
 		"cost": 0,
 		"center": Vector2(0.0, 0.0),
 		"radius": 47.0,
+		"sail_pos": Vector2(29.5, -29.5),
+		"npc_id": "villager_mu",
 		"species": ["Clam", "RazorClam", "BlueCrab", "SeaBream"],
-		"desc": "风平浪静的起始海域，退潮滩涂适合新手赶海与浅海捕鱼。",
+		"desc": "风平浪静的起始海域，渔村码头停靠着你的小渔舟，退潮即可赶海与出海。",
 	},
 	"east_reef": {
 		"name": "东侧沉船沙洲",
 		"cost": 120,
 		"center": Vector2(72.0, 0.0),
 		"radius": 34.0,
+		"sail_pos": Vector2(59.0, 5.5),
+		"npc_id": "villager_xiyue",
 		"species": ["RazorClam", "BlueCrab", "SeaUrchin"],
-		"desc": "白鸥号搁浅的东侧礁岛，蕴藏竹蛏、肥青蟹与紫金海胆。",
+		"desc": "白鸥号搁浅的东侧礁岛，航海绘师「汐月」常在此写生收集旧邮船的故事。",
+	},
+	"spring_isle": {
+		"name": "东北苍青温泉岛",
+		"cost": 180,
+		"center": Vector2(68.0, 66.0),
+		"radius": 34.0,
+		"sail_pos": Vector2(53.5, 53.5),
+		"npc_id": "villager_linglan",
+		"species": ["RazorClam", "SeaUrchin", "PearlOyster", "LuminousSquid"],
+		"desc": "蒸汽袅袅的天然海景温泉竹岛，泡温泉回满状态并享 8h 元气加成，隐居着铃兰婆婆。",
 	},
 	"south_coral": {
 		"name": "南侧珊瑚渔湾",
 		"cost": 240,
 		"center": Vector2(24.0, -72.0),
 		"radius": 34.0,
+		"sail_pos": Vector2(19.5, -57.5),
+		"npc_id": "",
 		"species": ["SeaUrchin", "LuminousSquid", "PearlOyster"],
 		"desc": "温暖清澈的南珊瑚环礁，夜幕下盛产夜光鱿与珍珠生蚝。",
 	},
@@ -51,14 +71,18 @@ const SEA_SECTORS: Dictionary = {
 		"cost": 420,
 		"center": Vector2(-68.0, -28.0),
 		"radius": 34.0,
+		"sail_pos": Vector2(-53.0, -17.0),
+		"npc_id": "villager_barton",
 		"species": ["PearlOyster", "LuminousSquid", "GoldenTuna"],
-		"desc": "新发现的神秘翡翠礁岛！外海涌流汇聚深海金枪鱼群。",
+		"desc": "神秘翡翠礁岛！退休船长「巴顿」守望于此，外海涌流汇聚深海金枪鱼群。",
 	},
 	"north_lighthouse": {
 		"name": "北侧灯塔深海",
 		"cost": 680,
 		"center": Vector2(-22.0, 74.0),
 		"radius": 34.0,
+		"sail_pos": Vector2(-16.0, 58.5),
+		"npc_id": "",
 		"species": ["SeaBream", "PearlOyster", "GoldenTuna"],
 		"desc": "守塔人海伯长守的北岛深水渔场，盛产高价金枪鱼与珍珠。",
 	},
@@ -214,7 +238,27 @@ static func sample_height(x: float, z: float) -> float:
 				var sw: float = clampf((wd - west_r) / 6.5, 0.0, 1.0)
 				west_h = lerpf(-0.10, -2.6, sw)
 
-	return maxf(maxf(maxf(main_h, bar_h), reef_h), maxf(maxf(north_h, south_h), west_h))
+	# Azure Spring Isle (6th island — bamboo hot spring sanctuary with gentle SW landing cove)
+	var spx_d: float = x - SPRING_ISLAND.x
+	var spz_d: float = z - SPRING_ISLAND.y
+	var spd_sq: float = spx_d * spx_d + spz_d * spz_d
+	var spring_h: float = -2.6
+	if spd_sq < 841.0:
+		var spd: float = sqrt(spd_sq)
+		var sp_ang: float = atan2(spz_d, spx_d)
+		var spring_r: float = 15.8 + noise * 1.4 + sin(sp_ang * 3.0 + 0.5) * 1.6 + cos(sp_ang * 2.0 - 0.7) * 1.1
+		if spd < spring_r + 6.8:
+			if spd < spring_r:
+				var spt: float = clampf(1.0 - spd / spring_r, 0.0, 1.0)
+				spring_h = pow(spt, 0.64) * 2.65 - 0.10 + noise * 0.10
+				if x < 63.0 and z < 61.0:
+					var sc_blend: float = clampf(((63.0 - x) + (61.0 - z)) / 10.0, 0.0, 1.0)
+					spring_h = lerpf(spring_h, minf(spring_h, 0.68), sc_blend * 0.65)
+			else:
+				var sp_s: float = clampf((spd - spring_r) / 6.8, 0.0, 1.0)
+				spring_h = lerpf(-0.10, -2.6, sp_s)
+
+	return maxf(maxf(maxf(maxf(main_h, bar_h), reef_h), maxf(north_h, south_h)), maxf(west_h, spring_h))
 
 
 static func sample_biome(x: float, z: float) -> String:
@@ -231,6 +275,9 @@ static func sample_biome(x: float, z: float) -> String:
 	var wd: float = Vector2(x, z).distance_to(WEST_ISLAND)
 	if wd < 15.5 and h >= -0.05:
 		return "WestMistReef"
+	var pd: float = Vector2(x, z).distance_to(SPRING_ISLAND)
+	if pd < 16.5 and h >= -0.05:
+		return "AzureSpringIsle"
 	var u: float = clampf((x - 32.0) / 30.0, 0.0, 1.0)
 	if x > 33.0 and x < 63.0 and absf(z - sin(u * PI) * 3.2) < 6.0 and h > -0.75 and h < 0.35:
 		return "Sandbar"
@@ -296,6 +343,13 @@ static func smooth_biome_color(x: float, z: float, h: float) -> Color:
 		var mist_col: Color = Color(0.84, 0.90, 0.78).lerp(Color(0.24, 0.48, 0.42), clampf((h - 0.35) / 1.8, 0.0, 1.0))
 		c = c.lerp(mist_col, wm)
 
+	# Azure Spring Isle serene jade-bamboo & mist-stone tint
+	var pd: float = Vector2(x, z).distance_to(SPRING_ISLAND)
+	if pd < 17.5 and h >= -0.15:
+		var pm: float = clampf(1.0 - (pd - 5.5) / 12.0, 0.0, 1.0) * 0.68
+		var spring_col: Color = Color(0.86, 0.92, 0.80).lerp(Color(0.32, 0.62, 0.50), clampf((h - 0.30) / 1.9, 0.0, 1.0))
+		c = c.lerp(spring_col, pm)
+
 	return Color(
 		clampf(c.r + g, 0.0, 1.0),
 		clampf(c.g + g, 0.0, 1.0),
@@ -310,13 +364,13 @@ static func get_sector_for_pos(x: float, z: float) -> String:
 		return "east_reef"
 	if p.length() <= 47.0:
 		return "home_bay"
-	for sid in ["east_reef", "south_coral", "west_mist", "north_lighthouse"]:
+	for sid in ["east_reef", "spring_isle", "south_coral", "west_mist", "north_lighthouse"]:
 		var sec: Dictionary = SEA_SECTORS[sid]
 		if p.distance_to(sec["center"]) <= float(sec["radius"]):
 			return sid
 	var best_id: String = "east_reef"
 	var best_d: float = 99999.0
-	for sid in ["east_reef", "south_coral", "west_mist", "north_lighthouse"]:
+	for sid in ["east_reef", "spring_isle", "south_coral", "west_mist", "north_lighthouse"]:
 		var d: float = p.distance_to(SEA_SECTORS[sid]["center"])
 		if d < best_d:
 			best_d = d
@@ -337,11 +391,11 @@ static func is_sailable(x: float, z: float, tide_height: float) -> bool:
 
 
 static func is_open_sea_horizon(x: float, z: float) -> bool:
-	return x <= -94.0 or x >= 98.0 or z <= -88.0 or z >= 88.0
+	return x <= -114.0 or x >= 100.5 or z <= -106.0 or z >= 110.0
 
 
-static func find_nearby_shore(pos: Vector2, tide_height: float, max_dist: float = 4.2) -> Vector2:
-	var dists: Array = [1.8, 2.6, 3.4, max_dist]
+static func find_nearby_shore(pos: Vector2, tide_height: float, max_dist: float = 5.8) -> Vector2:
+	var dists: Array = [1.8, 2.8, 3.8, 4.8, max_dist]
 	for d in dists:
 		for i in range(16):
 			var ang: float = (float(i) / 16.0) * TAU
