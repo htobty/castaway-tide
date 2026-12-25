@@ -1,0 +1,23 @@
+《强哥的一生 · 潮起十年渔港梦》v5.0.0-web 完整版 — 网页版运行说明
+===================================================================
+
+【重要提示】
+请勿直接双击打开 index.html（浏览器会因 file:// 安全限制拦截 WASM 与 PCK 加载）。
+
+【方式一：本地一键启动（推荐）】
+在本文件夹打开终端并执行：
+  python3 -m http.server 8000
+然后在浏览器访问：
+  http://localhost:8000/
+
+【方式二：直接在线游玩（GitHub Pages）】
+  https://htobty.github.io/castaway-tide/
+
+【方式三：托管至 itch.io / Netlify / Cloudflare Pages】
+本导出采用单线程模式（variant/thread_support=false），无需 COOP/COEP 响应头，
+将本压缩包直接上传至 itch.io（勾选 This file will be played in the browser）
+或任意静态托管服务即可开玩。
+
+【存档说明】
+游戏进度自动保存至浏览器的 IndexedDB（Godot user://saves，存档版本 v17，无缝兼容迁移 v9–v16 旧存档），
+同一浏览器域名下刷新页面可继续读取存档。
