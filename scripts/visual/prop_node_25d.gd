@@ -193,6 +193,10 @@ func _draw() -> void:
 			_draw_village_board()
 		"tidal_pit":
 			_draw_tidal_pit()
+		"harbor_shrine":
+			_draw_harbor_shrine()
+		"deep_vortex":
+			_draw_deep_vortex()
 
 
 func _draw_resource_node() -> void:
@@ -702,20 +706,61 @@ func _draw_building() -> void:
 		_draw_soft_shadow(rad * 1.15, rad * 0.66, Vector2.ZERO, 0.30)
 
 	match btype:
+		"FloatingDeck":
+			var bob_fd: float = sin(anim_time * 1.9 + float(bid)) * 2.2
+			if not is_ghost:
+				_draw_ring(2.65 + sin(anim_time * 1.7 + float(bid)) * 0.10, Color(0.84, 0.98, 1.0, 0.36), 1.8)
+			_draw_sprite("floating_deck", 4.35, 0.62, Vector2(0.0, bob_fd), false, 0.0)
+		"DriftNetWall":
+			var bob_dn: float = sin(anim_time * 2.1 + float(bid)) * 2.6
+			if not is_ghost and int(data.get("net_stock", 0)) > 0:
+				_draw_ring(2.45 + sin(anim_time * 3.2) * 0.14, Color(1.0, 0.88, 0.42, 0.68), 2.2)
+			_draw_sprite("drift_net_wall", 4.35, 0.72, Vector2(0.0, bob_dn), false, sin(anim_time * 1.6 + float(bid)) * 0.02)
+		"AquacultureCage":
+			var bob_aq: float = sin(anim_time * 2.0 + float(bid)) * 2.4
+			var ready_aq: bool = float(data.get("cage_prog", 0.0)) >= 1.0
+			if not is_ghost:
+				_draw_ring(2.55 + sin(anim_time * 2.6) * 0.12, Color(1.0, 0.88, 0.38, 0.75) if ready_aq else Color(0.42, 0.96, 0.92, 0.45), 2.2)
+			_draw_sprite("aquaculture_cage", 4.45, 0.68, Vector2(0.0, bob_aq), false, 0.0)
+		"SeafoodFactory":
+			var bob_sf: float = sin(anim_time * 1.6 + float(bid)) * 2.0
+			if not is_ghost:
+				_draw_radial_glow(Vector2(0.0, -1.6 * S), 4.6 * S, Color(1.0, 0.78, 0.34, 0.065), 14)
+				if int(data.get("proc_ready", 0)) > 0:
+					_draw_ring(2.75 + sin(anim_time * 3.0) * 0.14, Color(1.0, 0.86, 0.38, 0.66), 2.2)
+			_draw_sprite("seafood_factory", 5.25, 0.82, Vector2(0.0, bob_sf), false, rattle * 0.4)
+		"DesalinationTower":
+			var bob_dt: float = sin(anim_time * 1.7 + float(bid)) * 2.0
+			if not is_ghost:
+				_draw_ring(2.35 + sin(anim_time * 2.2) * 0.10, Color(0.45, 0.92, 1.0, 0.46), 1.9)
+				if float(data.get("water", 0.0)) >= 1.0:
+					_draw_radial_glow(Vector2(0.0, -3.2 * S), 3.6 * S, Color(0.36, 0.92, 1.0, 0.075), 12)
+			_draw_sprite("desalination_tower", 5.15, 0.84, Vector2(0.0, bob_dt), false, rattle * 0.3)
+		"LivestreamBooth":
+			var bob_lb: float = sin(anim_time * 1.9 + float(bid)) * 2.2
+			if not is_ghost:
+				var gp_lb: float = 0.72 + 0.28 * sin(anim_time * 3.4 + float(bid))
+				_draw_radial_glow(Vector2(0.0, -1.8 * S), 4.8 * S, Color(1.0, 0.90, 0.56, 0.08 * gp_lb), 14)
+				if sim.total_hours >= float(data.get("cd_until", 0.0)):
+					_draw_ring(2.55 + gp_lb * 0.16, Color(1.0, 0.72, 0.44, 0.65), 2.2)
+			_draw_sprite("livestream_booth", 4.65, 0.82, Vector2(0.0, bob_lb), false, rattle * 0.4)
 		"Raft":
 			var bob_r: float = sin(anim_time * 2.2 + float(bid)) * 3.5
-			var is_sloop: bool = (not is_ghost) and sim.boat_tier >= 2
+			var bt_m: int = 1 if is_ghost else clampi(sim.boat_tier, 1, 6)
+			var is_sloop: bool = bt_m >= 2
 			if not is_ghost:
 				var pulse_r: float = 0.55 + 0.45 * sin(anim_time * 2.8)
-				_draw_ring((2.45 if is_sloop else 2.20) + sin(anim_time * 2.2) * 0.16, Color(1.0, 0.90, 0.52, 0.52 + 0.25 * pulse_r) if sim.boat_tier >= 3 else Color(0.55, 0.97, 0.94, 0.46 + 0.30 * pulse_r), 2.6)
+				_draw_ring((2.55 if is_sloop else 2.20) + sin(anim_time * 2.2) * 0.16, Color(1.0, 0.90, 0.52, 0.52 + 0.25 * pulse_r) if bt_m >= 3 else Color(0.55, 0.97, 0.94, 0.46 + 0.30 * pulse_r), 2.6)
 				_draw_radial_glow(Vector2(0.0, -1.6 * S), 3.8 * S, Color(1.0, 0.86, 0.42, 0.068 * pulse_r), 12)
 			if is_sloop:
-				_draw_sprite("fishing_sloop", 4.6, 0.82, Vector2.ZERO + Vector2(0.0, bob_r), false, sin(anim_time * 1.5) * 0.025)
+				var mspr: String = FloatingBaseSystem.get_boat_sprite(bt_m)
+				var mh: float = 4.6 if bt_m <= 3 else (5.1 if bt_m == 4 else 5.5)
+				_draw_sprite(mspr, mh, 0.82, Vector2.ZERO + Vector2(0.0, bob_r), false, sin(anim_time * 1.5) * 0.025)
 			else:
 				_draw_sprite("raft_docked", 3.1, 0.80, Vector2.ZERO + Vector2(0.0, bob_r), false, sin(anim_time * 1.6) * 0.03)
 			if not is_ghost and not sim.in_raft and sim.player_pos.distance_to(Vector2(float(data.get("x", 0.0)), float(data.get("z", 0.0)))) < 24.0:
 				var fn_r: Font = UITheme.get_serif_bold()
-				var lbl_r: String = "◆ 小渔舟 [V]"
+				var lbl_r: String = "◆ %s [V]" % String(FloatingBaseSystem.get_boat_info(bt_m).get("short", "小渔舟"))
 				var lw_r: float = fn_r.get_string_size(lbl_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 				var r_y: float = -3.45 * S + bob_r
 				draw_rect(Rect2(Vector2(-(lw_r + 14.0) * 0.5, r_y), Vector2(lw_r + 14.0, 22.0)), Color(0.11, 0.34, 0.38, 0.88), true)
@@ -896,18 +941,24 @@ func _draw_player() -> void:
 		var rock_y: float = sin(anim_time * 2.8) * 4.0
 		var tilt: float = sin(anim_time * 2.2) * 0.04 + (0.06 if (sim.is_moving and not sim.facing_left) else (-0.06 if sim.is_moving else 0.0))
 		var rp: float = fmod(anim_time * 1.1, 1.0)
-		var is_sloop_p: bool = sim.boat_tier >= 2
-		var ring_col: Color = Color(1.0, 0.88, 0.48, (1.0 - rp) * 0.58) if sim.boat_tier >= 3 else Color(0.86, 0.99, 1.0, (1.0 - rp) * 0.48)
-		_draw_ring((2.55 if is_sloop_p else 2.05) + rp * 1.25, ring_col, 2.4 if sim.boat_tier >= 3 else 2.2)
-		_draw_soft_shadow(2.75 if is_sloop_p else 2.4, 1.38 if is_sloop_p else 1.25, Vector2(0.0, 0.35 * S), 0.24)
-		if sim.boat_tier >= 3:
-			_draw_radial_glow(Vector2(0.0, -1.8 * S + rock_y), 4.8 * S, Color(1.0, 0.82, 0.34, 0.065), 14)
-		if is_sloop_p:
-			_draw_sprite("fishing_sloop", 5.65, 0.72, Vector2(0.0, rock_y + 0.50 * S), sim.facing_left, tilt * 0.8)
-		else:
-			_draw_sprite("raft_sailing", 4.5, 0.72, Vector2(0.0, rock_y + 0.45 * S), sim.facing_left, tilt)
+		var bt: int = clampi(sim.boat_tier, 1, 6)
+		var is_big: bool = bt >= 2
+		var ring_col: Color = Color(1.0, 0.88, 0.48, (1.0 - rp) * 0.62) if bt >= 3 else Color(0.86, 0.99, 1.0, (1.0 - rp) * 0.48)
+		_draw_ring((2.75 if bt >= 4 else (2.55 if is_big else 2.05)) + rp * 1.35, ring_col, 2.6 if bt >= 3 else 2.2)
+		_draw_soft_shadow(3.0 if bt >= 4 else (2.75 if is_big else 2.4), 1.45 if is_big else 1.25, Vector2(0.0, 0.35 * S), 0.24)
+		if bt >= 3:
+			_draw_radial_glow(Vector2(0.0, -2.0 * S + rock_y), (4.8 + float(bt - 3) * 1.1) * S, Color(1.0, 0.84, 0.38, 0.072), 14)
+		if bt >= 6:
+			var beam_dir: Vector2 = Vector2(-1.0 if sim.facing_left else 1.0, 0.15).normalized()
+			var perp_b: Vector2 = Vector2(-beam_dir.y, beam_dir.x)
+			var l_org: Vector2 = Vector2((-0.7 if sim.facing_left else 0.7) * S, -3.5 * S + rock_y)
+			var b_end: Vector2 = l_org + beam_dir * 9.5 * S
+			draw_polygon(PackedVector2Array([l_org + perp_b * 8.0, b_end + perp_b * 58.0, b_end - perp_b * 58.0, l_org - perp_b * 8.0]), PackedColorArray([Color(1.0, 0.92, 0.54, 0.42), Color(1.0, 0.86, 0.40, 0.0), Color(1.0, 0.86, 0.40, 0.0), Color(1.0, 0.92, 0.54, 0.42)]))
+		var boat_spr: String = FloatingBaseSystem.get_boat_sprite(bt)
+		var boat_h: float = 4.5 if bt == 1 else (5.65 if bt <= 3 else (6.15 if bt == 4 else (6.55 if bt == 5 else 6.85)))
+		_draw_sprite(boat_spr, boat_h, 0.72, Vector2(0.0, rock_y + 0.50 * S), sim.facing_left, tilt * 0.75)
 		var tex_name_r: String = "player_equipped" if equipped else "player_base"
-		var py_off: float = (-0.38 if is_sloop_p else -0.1) * S
+		var py_off: float = (-0.42 if is_big else -0.1) * S
 		_draw_sprite(tex_name_r, 2.75, 0.92, Vector2((-0.25 if sim.facing_left else 0.25) * S, rock_y + py_off), sim.facing_left, tilt * 0.5)
 		if sim.has_equip("WilsonBall"):
 			_draw_sprite("wilson", 0.95, 0.88, Vector2((0.85 if sim.facing_left else -0.85) * S, rock_y + py_off - 0.05 * S), sim.facing_left)
@@ -1065,4 +1116,55 @@ func _draw_tidal_pit() -> void:
 			draw_rect(rect_b, Color(0.99, 0.96, 0.88, 0.92), true)
 			draw_rect(rect_b, Color("#C48A30"), false, 1.6)
 			draw_string(fb, Vector2(-tw * 0.5, by + 3.5), label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#4A2E14"))
+
+
+func _draw_harbor_shrine() -> void:
+	var done_cnt: int = HarborRestorationSystem.get_completed_count(sim)
+	var pulse: float = 0.65 + 0.35 * sin(anim_time * 2.6)
+	_draw_soft_shadow(2.75, 1.45, Vector2(0.15 * S, 0.12 * S), 0.32)
+	var ring_col: Color = Color(1.0, 0.86, 0.40, 0.68 * pulse) if done_cnt >= 6 else Color(0.32, 0.88, 0.80, 0.52 * pulse)
+	_draw_ring(2.55 + sin(anim_time * 2.0) * 0.14, ring_col, 2.2)
+	if done_cnt >= 1:
+		_draw_radial_glow(Vector2(0.0, -2.5 * S), (3.4 + float(done_cnt) * 0.45) * S, Color(1.0, 0.84, 0.42, 0.068 * pulse), 14)
+	_draw_sprite("harbor_shrine", 5.65, 0.90, Vector2.ZERO, false, 0.0)
+	var dp: float = sim.player_pos.distance_to(HarborRestorationSystem.HARBOR_SHRINE_POS)
+	if dp >= 5.0 and dp < 24.0:
+		var lbl: String = "◆ 老港复兴殿堂 %d/6 [K]" % done_cnt
+		var fb: Font = UITheme.get_serif_bold()
+		var tw: float = fb.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var bw: float = tw + 18.0
+		var by: float = -5.6 * S - sin(anim_time * 2.5) * 3.0
+		draw_rect(Rect2(Vector2(-bw * 0.5, by - 12.0), Vector2(bw, 22.0)), Color(0.99, 0.96, 0.89, 0.92), true)
+		draw_rect(Rect2(Vector2(-bw * 0.5, by - 12.0), Vector2(bw, 22.0)), Color("#2D7E76"), false, 1.5)
+		draw_string(fb, Vector2(-tw * 0.5, by + 3.5), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#1D5652"))
+
+
+func _draw_deep_vortex() -> void:
+	var rdy: bool = bool(data.get("ready", true))
+	var req_b: int = int(data.get("req_boat", 3))
+	var seed_v: float = float(data.get("x", 0.0)) * 0.13
+	var rot_v: float = anim_time * (0.95 if rdy else 0.35)
+	var pulse: float = 0.65 + 0.35 * sin(anim_time * 3.6 + seed_v)
+	var rp: float = fmod(anim_time * 0.65 + seed_v, 1.0)
+	_draw_ring(2.4 + rp * 2.1, Color(0.32, 0.92, 0.98, (1.0 - rp) * (0.65 if rdy else 0.28)), 2.5)
+	if rdy:
+		_draw_radial_glow(Vector2.ZERO, 4.2 * S, Color(0.28, 0.90, 0.96, 0.08 * pulse), 14)
+	_draw_sprite("deep_vortex", 5.2, 0.52, Vector2.ZERO, false, sin(rot_v) * 0.10, Color.WHITE if rdy else Color(0.75, 0.82, 0.88, 0.62))
+	if rdy:
+		for k in range(4):
+			var ka: float = anim_time * 1.9 + float(k) * (TAU / 4.0)
+			var kr: float = 1.65 * S
+			draw_circle(Vector2(cos(ka) * kr, sin(ka) * kr * TerrainData.OBLIQUE_Y - 6.0), 3.0, Color(1.0, 0.92, 0.52, 0.85 * pulse))
+	var vp: Vector2 = Vector2(float(data.get("x", 0.0)), float(data.get("z", 0.0)))
+	var dp: float = sim.player_pos.distance_to(vp)
+	if dp >= 6.8 and dp < 34.0:
+		var lbl_v: String = "◆ %s (Lv.%d+)" % [String(data.get("name", "深海涡流")), req_b]
+		var fb: Font = UITheme.get_serif_bold()
+		var tw: float = fb.get_string_size(lbl_v, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var bw: float = tw + 16.0
+		var by: float = -2.8 * S
+		draw_rect(Rect2(Vector2(-bw * 0.5, by - 12.0), Vector2(bw, 22.0)), Color(0.08, 0.24, 0.34, 0.88), true)
+		draw_rect(Rect2(Vector2(-bw * 0.5, by - 12.0), Vector2(bw, 22.0)), Color("#4CE4F2"), false, 1.4)
+		draw_string(fb, Vector2(-tw * 0.5, by + 3.5), lbl_v, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#EBFBFD"))
+
 

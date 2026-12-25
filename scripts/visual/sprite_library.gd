@@ -64,6 +64,19 @@ const ITEM_SPRITE_MAP: Dictionary = {
 	"AncientCoinBox": "item_ancient_coin_box",
 	"WaterPumpLv1": "water_pump_lv1",
 	"WaterPumpLv2": "water_pump_lv2",
+	# v5.0 M2-M4 Deep Sea Seafood Kings, Romance & Floating Base Goods
+	"BluefinTuna": "item_bluefin_tuna",
+	"GiantAbalone": "item_abalone",
+	"MantisShrimp": "item_mantis_shrimp",
+	"SeaCucumber": "item_sea_cucumber",
+	"SilverPomfret": "item_pomfret",
+	"GiantGeoduck": "item_geoduck",
+	"SnowCrab": "item_snow_crab",
+	"CoralTrout": "item_coral_trout",
+	"PearlBrooch": "item_pearl_brooch",
+	"TideVowRing": "item_tide_vow_ring",
+	"SeafoodGiftBox": "item_seafood_giftbox",
+	"WeddingCake": "item_wedding_cake",
 }
 
 static var _soft_shadow_tex: ImageTexture = null
@@ -127,6 +140,12 @@ const BUILDING_SPRITE_MAP: Dictionary = {
 	"ShellFountain": "shell_fountain",
 	"CargoWarehouse": "cargo_warehouse",
 	"ArchipelagoMonument": "archipelago_monument",
+	"FloatingDeck": "floating_deck",
+	"DriftNetWall": "drift_net_wall",
+	"AquacultureCage": "aquaculture_cage",
+	"SeafoodFactory": "seafood_factory",
+	"DesalinationTower": "desalination_tower",
+	"LivestreamBooth": "livestream_booth",
 }
 
 

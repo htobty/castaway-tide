@@ -25,7 +25,8 @@ func _initialize() -> void:
 	_check(main.sim != null and main.hud != null, "MainIsland initializes simulation and SurvivalHUD")
 	_check(main.hud.is_title_visible(), "Title overlay starts visible on fresh launch")
 	_check(main._pit_props.size() == 5, "All 5 tidal pit 2.5D props spawned in EntitiesRoot (got %d)" % main._pit_props.size())
-	_check(main._villager_props.size() == 8, "All 8 villager 2.5D props spawned in EntitiesRoot (got %d)" % main._villager_props.size())
+	_check(main._villager_props.size() == 10, "All 10 villager 2.5D props spawned in EntitiesRoot (got %d)" % main._villager_props.size())
+	_check(main._shrine_prop != null and main._vortex_props.size() == 3, "Harbor Shrine and all 3 Deep Sea Vortex 2.5D props spawned")
 
 	# Dismiss title -> start cozy game
 	main.hud.set_title_visible(false)
@@ -42,10 +43,10 @@ func _initialize() -> void:
 	await process_frame
 	_check(main.sim.count_item("GoldenDragonLobster") == 1 and main.sim.pits_cleared == 1, "First tidal pit bursts GoldenDragonLobster x1 via MainIsland._trigger_interact()")
 
-	# 2. Open Villagers Directory [N] and check 8 villager cards
+	# 2. Open Villagers Directory [N] and check 10 villager cards
 	main.hud.toggle_modal("villagers")
 	await process_frame
-	_check(main.hud._villagers_modal.visible and main.hud._villagers_grid.get_child_count() == 8, "Villagers directory displays all 8 villagers including Jin & Haiwei")
+	_check(main.hud._villagers_modal.visible and main.hud._villagers_grid.get_child_count() == 10, "Villagers directory displays all 10 villagers including Jin, Haiwei, TieZhu & XiaoYu")
 
 	# 3. Trigger Dock Auction from Sister Haiwei service -> run all 3 tactics -> accept -> Ch.2 pops open
 	main.hud.villager_service_requested.emit("villager_haiwei")

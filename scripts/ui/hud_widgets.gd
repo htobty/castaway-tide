@@ -188,9 +188,20 @@ class VitalsBadgesWidget:
 			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), r_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7A4C18"))
 			bx += rr_r.size.x + 6.0
 
+		var spouse_id_v: String = String(sim.romance_state.get("spouse_id", ""))
+		if not spouse_id_v.is_empty():
+			var sp_name: String = String(VillagerDatabase.get_villager(spouse_id_v).get("name", "伴侣"))
+			var sp_txt: String = "♥ %s" % sp_name
+			var spw: float = f_serif.get_string_size(sp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var spr_r: Rect2 = Rect2(Vector2(bx, by), Vector2(spw + 16.0, 24.0))
+			HudWidgets._draw_soft_pill_shadow(self, spr_r, 12.0, 2.0, 0.11)
+			HudWidgets._draw_pill(self, spr_r, 12.0, Color("#FDECEF"), Color("#DC7E88"), 1.1)
+			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), sp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#A33848"))
+			bx += spr_r.size.x + 6.0
+
 		var iy: float = by
 		if sim.boat_tier >= 2:
-			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("fishing_sloop"), Color("#D6994B") if sim.boat_tier >= 3 else Color("#3E8285"))
+			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex(FloatingBaseSystem.get_boat_sprite(sim.boat_tier)), Color("#D6994B") if sim.boat_tier >= 3 else Color("#3E8285"))
 		if sim.has_equip("WaterPumpLv2"):
 			bx = _draw_buff_chip(bx, iy, "", SpriteLibrary.get_tex("water_pump_lv2"), Color("#C97A32"))
 		elif sim.has_equip("WaterPumpLv1"):
@@ -649,6 +660,20 @@ class ClockTideMinimapWidget:
 				spts.append(ep + Vector2(cos(aa) * rr, sin(aa) * rr))
 			draw_colored_polygon(spts, Color("#FAF6EC").lerp(Color("#6CE3D8"), 0.40))
 
+		# Harbor Sea Shrine (6 Restoration Halls) emerald-gold marker
+		var sh_p: Vector2 = _world_to_mini(HarborRestorationSystem.HARBOR_SHRINE_POS.x, HarborRestorationSystem.HARBOR_SHRINE_POS.y)
+		var sh_done: int = HarborRestorationSystem.get_completed_count(sim)
+		draw_circle(sh_p, 4.0 + sin(anim_time * 3.0) * 0.6, Color(0.24, 0.76, 0.66, 0.45))
+		draw_colored_polygon(PackedVector2Array([sh_p + Vector2(0, -3.6), sh_p + Vector2(3.4, 0), sh_p + Vector2(0, 3.6), sh_p + Vector2(-3.4, 0)]), Color("#F2CB57") if sh_done >= 6 else Color("#34A898"))
+
+		# 3 Deep Sea Vortexes (aqua-indigo swirling pins)
+		for vx in sim.vortex_spots:
+			var vxp: Vector2 = _world_to_mini(float(vx["x"]), float(vx["z"]))
+			var vr_p: float = 3.2 + sin(anim_time * 4.5 + float(vx["x"])) * 0.8
+			var vx_col: Color = Color("#45E4F0") if bool(vx.get("ready", true)) else Color("#7E9AA8")
+			draw_arc(vxp, vr_p, 0.0, TAU, 16, vx_col, 1.4, true)
+			draw_circle(vxp, 1.4, Color("#1D5C78"))
+
 		for b in sim.buildings:
 			var bp: Vector2 = _world_to_mini(float(b["x"]), float(b["z"]))
 			if b["type"] == "Campfire":
@@ -657,6 +682,8 @@ class ClockTideMinimapWidget:
 				draw_circle(bp, 3.0, Color("#F2CB57"))
 			elif b["type"] == "Raft":
 				draw_colored_polygon(PackedVector2Array([bp + Vector2(0, -3.0), bp + Vector2(3.0, 2.0), bp + Vector2(-3.0, 2.0)]), Color("#FAF0D2"))
+			elif FloatingBaseSystem.is_floating_building(String(b["type"])):
+				draw_rect(Rect2(bp - Vector2(1.8, 1.8), Vector2(3.6, 3.6)), Color("#4CE0E8"), true)
 			elif b["type"] in ["Hammock", "WindChime", "TeaStove"]:
 				draw_circle(bp, 2.1, Color("#F0B17A"))
 			else:

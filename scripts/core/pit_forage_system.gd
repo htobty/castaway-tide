@@ -46,6 +46,7 @@ const PIT_DEFS: Array = [
 const AUCTION_ELIGIBLE_ITEMS: Array = [
 	"GoldenDragonLobster", "WildYellowCroaker", "KingCrab", "GiantOyster",
 	"RedGrouper", "SunkenPorcelain", "AncientCoinBox", "GoldenTuna", "PearlOyster",
+	"BluefinTuna", "GiantAbalone", "SnowCrab", "CoralTrout", "GiantGeoduck", "SeaCucumber",
 ]
 
 
@@ -369,7 +370,7 @@ static func accept_auction(sim: IslandSimulation) -> Dictionary:
 	sim.life_values["tycoon"] = int(sim.life_values.get("tycoon", 0)) + (8 if slapped_jin else 3)
 	sim.vitals["san"] = clampf(float(sim.vitals["san"]) + (16.0 if slapped_jin else 8.0), 0.0, 100.0)
 	if sim.villagers.has("villager_haiwei"):
-		sim.villagers["villager_haiwei"]["pts"] = mini(100, int(sim.villagers["villager_haiwei"].get("pts", 0)) + 6)
+		sim.villagers["villager_haiwei"]["pts"] = mini(200, int(sim.villagers["villager_haiwei"].get("pts", 0)) + 6)
 	sim.active_auction = {}
 	sim.emit_fx("discover", sim.player_pos.x, sim.player_pos.y, iid, 1, "victory")
 	var msg: String = "成交落锤！「%s」高价拍出 +%d 金（声望 +%d）！大金链服气得直挠头！" % [iname, price, rep_gain] if slapped_jin else "成交落锤！「%s」售出 +%d 金（声望 +%d）！" % [iname, price, rep_gain]

@@ -157,13 +157,13 @@ static func get_season_visual(total_day: int) -> Dictionary:
 
 static func get_season_price_mult(item_id: String, total_day: int) -> float:
 	var sid: String = get_season_id(total_day)
-	if sid == "Autumn" and item_id in ["BlueCrab", "KingCrab", "WildYellowCroaker"]:
+	if sid == "Autumn" and item_id in ["BlueCrab", "KingCrab", "WildYellowCroaker", "GiantAbalone", "BluefinTuna"]:
 		return 1.20
-	if sid == "Winter" and item_id in ["GiantOyster", "RedGrouper", "GoldenTuna"]:
+	if sid == "Winter" and item_id in ["GiantOyster", "RedGrouper", "GoldenTuna", "SnowCrab", "SeaCucumber"]:
 		return 1.15
-	if sid == "Summer" and item_id in ["GoldenDragonLobster", "LuminousSquid"]:
+	if sid == "Summer" and item_id in ["GoldenDragonLobster", "LuminousSquid", "CoralTrout", "GiantGeoduck"]:
 		return 1.15
-	if sid == "Spring" and item_id in ["CatEyeSnail"]:
+	if sid == "Spring" and item_id in ["CatEyeSnail", "MantisShrimp", "SilverPomfret"]:
 		return 1.15
 	return 1.0
 

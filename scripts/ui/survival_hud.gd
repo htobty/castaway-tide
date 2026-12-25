@@ -44,6 +44,14 @@ signal auction_open_requested
 signal auction_tactic_requested(move_id: String)
 signal auction_accept_requested
 signal festival_claim_requested
+signal hall_contribute_requested(hall_id: String, slot_idx: int)
+signal shrine_prayer_requested(mode: String)
+signal romance_brooch_requested(vid: String)
+signal romance_propose_requested(vid: String)
+signal wedding_hold_requested
+signal decade_ending_requested
+signal drama_trigger_requested(drama_id: String)
+signal drama_choice_selected(choice_idx: int)
 
 var sim: IslandSimulation
 var font: Font
@@ -123,6 +131,7 @@ var _handbook_tab: int = 0
 var _hb_tab_codex_btn: Button
 var _hb_tab_chart_btn: Button
 var _hb_tab_story_btn: Button
+var _hb_tab_album_btn: Button
 
 var _merchant_modal: ColorRect
 var _merchant_box: VBoxContainer
@@ -184,6 +193,10 @@ var _auc_haiwei_lbl: Label
 var _auc_barrage_box: VBoxContainer
 var _auc_moves_box: HBoxContainer
 var _auc_accept_btn: Button
+
+var _restoration_modal: ColorRect
+var _restoration_box: VBoxContainer
+var _restoration_hdr_lbl: Label
 
 var _save_modal: ColorRect
 var _save_box: VBoxContainer
@@ -307,7 +320,7 @@ func _build_ui() -> void:
 	_tr_vbox = VBoxContainer.new()
 	_tr_vbox.anchor_left = 1.0
 	_tr_vbox.anchor_right = 1.0
-	_tr_vbox.offset_left = -284.0
+	_tr_vbox.offset_left = -336.0
 	_tr_vbox.offset_right = -16.0
 	_tr_vbox.offset_top = 14.0
 	_tr_vbox.offset_bottom = 224.0
@@ -320,6 +333,7 @@ func _build_ui() -> void:
 	_clock_map_widget.font = font_serif_bold
 	_clock_map_widget.serif_font = font_serif_bold
 	_clock_map_widget.num_font = font_num_bold
+	_clock_map_widget.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_clock_map_widget.bake_minimap()
 	_clock_map_widget.chart_clicked.connect(func() -> void: toggle_modal("chart"))
 	_tr_vbox.add_child(_clock_map_widget)
@@ -327,21 +341,24 @@ func _build_ui() -> void:
 	_mini_btns = HBoxContainer.new()
 	_mini_btns.alignment = BoxContainer.ALIGNMENT_END
 	_mini_btns.add_theme_constant_override("separation", 4)
-	_speed_btn = _make_button("1x", "pill", func() -> void: speed_cycled.emit(), Vector2(36, 28), 11, 6, 3)
+	_speed_btn = _make_button("1x", "pill", func() -> void: speed_cycled.emit(), Vector2(34, 28), 11, 5, 3)
 	_speed_btn.add_theme_font_override("font", font_num_bold)
 	_speed_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	_mute_btn = _make_button("♪", "pill", func() -> void: toggle_audio_popover(), Vector2(30, 28), 13, 5, 2)
+	_mute_btn = _make_button("♪", "pill", func() -> void: toggle_audio_popover(), Vector2(28, 28), 13, 4, 2)
 	_mute_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	var fleet_btn: Button = _make_button("舰队", "pill", func() -> void: toggle_modal("fleet"), Vector2(48, 28), 11, 8, 3)
+	var rest_btn: Button = _make_button("复兴", "pill", func() -> void: toggle_modal("restoration"), Vector2(44, 28), 11, 6, 3)
+	rest_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	var fleet_btn: Button = _make_button("舰队", "pill", func() -> void: toggle_modal("fleet"), Vector2(44, 28), 11, 6, 3)
 	fleet_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	var villagers_btn: Button = _make_button("岛民", "pill", func() -> void: toggle_modal("villagers"), Vector2(48, 28), 11, 8, 3)
+	var villagers_btn: Button = _make_button("岛民", "pill", func() -> void: toggle_modal("villagers"), Vector2(44, 28), 11, 6, 3)
 	villagers_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	var save_btn: Button = _make_button("存档", "pill", func() -> void: toggle_modal("save"), Vector2(48, 28), 11, 8, 3)
+	var save_btn: Button = _make_button("存档", "pill", func() -> void: toggle_modal("save"), Vector2(44, 28), 11, 6, 3)
 	save_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	var hb_btn: Button = _make_button("图鉴", "pill", func() -> void: toggle_modal("handbook"), Vector2(48, 28), 11, 8, 3)
+	var hb_btn: Button = _make_button("图鉴", "pill", func() -> void: toggle_modal("handbook"), Vector2(44, 28), 11, 6, 3)
 	hb_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_mini_btns.add_child(_speed_btn)
 	_mini_btns.add_child(_mute_btn)
+	_mini_btns.add_child(rest_btn)
 	_mini_btns.add_child(fleet_btn)
 	_mini_btns.add_child(villagers_btn)
 	_mini_btns.add_child(save_btn)
@@ -505,6 +522,7 @@ func _build_ui() -> void:
 	_build_villager_modal()
 	_build_villagers_modal()
 	_build_auction_modal()
+	_build_restoration_modal()
 	_build_save_modal()
 	_build_end_modal()
 	_build_title_overlay()
@@ -682,18 +700,18 @@ func _build_inventory_modal() -> void:
 
 
 func _build_build_modal() -> void:
-	var m: Dictionary = _create_modal_backdrop("营地建造图鉴", 820, 616, "timber_hut")
+	var m: Dictionary = _create_modal_backdrop("营地与水上浮城建造图鉴", 844, 620, "floating_deck")
 	_build_modal = m["backdrop"]
 	var top_bar: HBoxContainer = HBoxContainer.new()
-	top_bar.add_theme_constant_override("separation", 8)
+	top_bar.add_theme_constant_override("separation", 6)
 	_build_tab_btns.clear()
-	var tab_defs: Array = ["全部", "渔港经营", "装饰盛景", "生存航海"]
+	var tab_defs: Array = ["全部", "水上浮城", "渔港经营", "装饰盛景", "生存航海"]
 	for ti in range(tab_defs.size()):
 		var t_idx: int = ti
 		var tb: Button = _make_button(String(tab_defs[ti]), "teal" if ti == 0 else "wood", func() -> void:
 			_build_tab = t_idx
 			refresh_build_menu()
-		, Vector2(96, 34), 12, 12, 4)
+		, Vector2(88, 34), 12, 10, 4)
 		top_bar.add_child(tb)
 		_build_tab_btns.append(tb)
 	var sp: Control = Control.new()
@@ -702,7 +720,7 @@ func _build_build_modal() -> void:
 	var demo_btn: Button = _make_button("拆除模式 [X]", "amber", func() -> void:
 		close_all_modals()
 		demolish_mode_requested.emit()
-	, Vector2(126, 34), 12, 12, 4)
+	, Vector2(122, 34), 12, 10, 4)
 	top_bar.add_child(demo_btn)
 	m["body"].add_child(top_bar)
 
@@ -718,25 +736,30 @@ func _build_build_modal() -> void:
 
 
 func _build_handbook_modal() -> void:
-	var m: Dictionary = _create_modal_backdrop("渔港图鉴与开拓海图", 748, 672, "item_compass")
+	var m: Dictionary = _create_modal_backdrop("渔港图鉴、开拓海图与十年相册", 796, 676, "item_compass")
 	_handbook_modal = m["backdrop"]
 	var tabs: HBoxContainer = HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 10)
-	_hb_tab_codex_btn = _make_button("海产图鉴", "teal", func() -> void:
+	tabs.add_theme_constant_override("separation", 8)
+	_hb_tab_codex_btn = _make_button("海产图鉴 (24)", "teal", func() -> void:
 		_handbook_tab = 0
 		refresh_handbook()
-	, Vector2(132, 36), 13, 18, 5)
+	, Vector2(132, 36), 12, 14, 5)
 	_hb_tab_chart_btn = _make_button("海图拓荒", "wood", func() -> void:
 		_handbook_tab = 1
 		refresh_handbook()
-	, Vector2(132, 36), 13, 18, 5)
-	_hb_tab_story_btn = _make_button("故事与目标", "wood", func() -> void:
+	, Vector2(116, 36), 12, 14, 5)
+	_hb_tab_story_btn = _make_button("二十章主线", "wood", func() -> void:
 		_handbook_tab = 2
 		refresh_handbook()
-	, Vector2(146, 36), 13, 18, 5)
+	, Vector2(124, 36), 12, 14, 5)
+	_hb_tab_album_btn = _make_button("十年相册", "wood", func() -> void:
+		_handbook_tab = 3
+		refresh_handbook()
+	, Vector2(116, 36), 12, 14, 5)
 	tabs.add_child(_hb_tab_codex_btn)
 	tabs.add_child(_hb_tab_chart_btn)
 	tabs.add_child(_hb_tab_story_btn)
+	tabs.add_child(_hb_tab_album_btn)
 	m["body"].add_child(tabs)
 
 	var sc: ScrollContainer = ScrollContainer.new()
@@ -750,7 +773,7 @@ func _build_handbook_modal() -> void:
 	var kb_bar: PanelContainer = PanelContainer.new()
 	kb_bar.add_theme_stylebox_override("panel", UITheme.make_flat(Color("#EFE8D8"), UITheme.HAIRLINE, 1, 10, 12.0, 12.0, 6.0, 6.0))
 	var kb_lbl: Label = Label.new()
-	kb_lbl.text = "快捷键：WASD/点击移动 · E 互动 · V 出海/靠岸 · N 岛民 · F 海螺 · G 海图 · L 舰队 · Tab 制作 · B 建造 · X 拆除 · R 休息 · H 图鉴 · M 静音 · F5 存档"
+	kb_lbl.text = "快捷键：WASD/点击移动 · E 互动 · V 出海/靠岸 · K 复兴殿堂 · N 岛民 · F 海螺 · G 海图 · L 舰队 · Tab 制作 · B 建造 · X 拆除 · R 休息 · H 图鉴 · M 静音 · F5 存档"
 	kb_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	kb_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	kb_lbl.add_theme_font_override("font", font_serif_reg)
@@ -1147,10 +1170,12 @@ func refresh_villager_modal(vid: String) -> void:
 	_v_current_id = vid
 	var vs: Dictionary = sim.villagers[vid]
 	_v_portrait_tr.texture = SpriteLibrary.get_tex(String(vdef.get("portrait", "")))
-	_v_name_lbl.text = String(vdef.get("name", vid))
+	var rel_lbl: String = RomanceFamilySystem.get_relationship_label(sim, vid)
+	_v_name_lbl.text = "%s  [%s]" % [String(vdef.get("name", vid)), rel_lbl]
 	_v_title_lbl.text = String(vdef.get("title", ""))
 
 	var pts: int = int(vs.get("pts", 0))
+	var max_pts: int = VillagerDatabase.MAX_HEARTS * VillagerDatabase.HEART_PTS_PER_HEART
 	var hearts: int = sim.get_villager_heart_count(vid)
 	var h_str: String = ""
 	for hi in range(VillagerDatabase.MAX_HEARTS):
@@ -1162,7 +1187,7 @@ func refresh_villager_modal(vid: String) -> void:
 		for li in disc:
 			ln.append(String(ItemDatabase.get_item(String(li)).get("name", li)))
 		loved_txt = "  ·  最爱：%s" % " / ".join(ln)
-	_v_hearts_lbl.text = "%s  %d/100%s" % [h_str, pts, loved_txt]
+	_v_hearts_lbl.text = "%s  %d/%d%s" % [h_str, pts, max_pts, loved_txt]
 
 	if not _v_custom_dialogue.is_empty():
 		_v_dialogue_lbl.text = _v_custom_dialogue
@@ -1205,13 +1230,13 @@ func refresh_villager_modal(vid: String) -> void:
 
 	var talk_b: Button = _make_button("今日已聊" if talked_today else "聊天 +8♥", "pill" if talked_today else "teal", func() -> void:
 		villager_talk_requested.emit(vid_cap)
-	, Vector2(106, 34), 12, 12, 4)
+	, Vector2(96, 34), 12, 10, 4)
 	_v_actions_box.add_child(talk_b)
 
-	var gift_b: Button = _make_button("今日已赠礼" if gifted_today else ("收起礼盒" if _v_gift_open else "赠送礼物"), "pill" if gifted_today else "amber", func() -> void:
+	var gift_b: Button = _make_button("今日已赠" if gifted_today else ("收起礼盒" if _v_gift_open else "赠送礼物"), "pill" if gifted_today else "amber", func() -> void:
 		_v_gift_open = not _v_gift_open
 		refresh_villager_modal(vid_cap)
-	, Vector2(106, 34), 12, 12, 4)
+	, Vector2(96, 34), 12, 10, 4)
 	gift_b.disabled = gifted_today
 	if gifted_today:
 		gift_b.add_theme_stylebox_override("disabled", UITheme.make_flat(Color("#EFECE4"), Color("#D0C8B8"), 1, 12, 10.0, 10.0, 4.0, 4.0))
@@ -1221,22 +1246,45 @@ func refresh_villager_modal(vid: String) -> void:
 	if not q.is_empty() and not q_done:
 		var q_btn: Button = _make_button("交付心愿" if q_can else "心愿未满", "teal" if q_can else "pill", func() -> void:
 			villager_quest_requested.emit(vid_cap)
-		, Vector2(102, 34), 12, 12, 4)
+		, Vector2(94, 34), 12, 10, 4)
 		q_btn.disabled = not q_can
 		if not q_can:
 			q_btn.add_theme_stylebox_override("disabled", UITheme.make_flat(Color("#EFECE4"), Color("#D0C8B8"), 1, 12, 10.0, 10.0, 4.0, 4.0))
 			q_btn.add_theme_color_override("font_disabled_color", UITheme.INK_MUTED)
 		_v_actions_box.add_child(q_btn)
 
+	# Contextual Romance & Family Progression (6♥ Brooch -> 10♥ Proposal -> Wedding)
+	if RomanceFamilySystem.is_romanceable(vid):
+		var rs: Dictionary = sim.romance_state
+		var spouse_id: String = String(rs.get("spouse_id", ""))
+		var engaged_id: String = String(rs.get("engaged_id", ""))
+		if engaged_id == vid and spouse_id.is_empty():
+			var wed_b: Button = _make_button("♥ 举办海岛婚礼", "amber", func() -> void:
+				wedding_hold_requested.emit()
+			, Vector2(126, 34), 12, 10, 4)
+			_v_actions_box.add_child(wed_b)
+		elif spouse_id.is_empty() and engaged_id.is_empty() and RomanceFamilySystem.is_dating(sim, vid) and hearts >= 10:
+			var has_ring: bool = sim.count_item("TideVowRing") > 0
+			var prop_b: Button = _make_button("♥ 潮汐求婚" if has_ring else "需潮汐誓戒", "amber" if has_ring else "wood", func() -> void:
+				romance_propose_requested.emit(vid_cap)
+			, Vector2(106, 34), 12, 10, 4)
+			_v_actions_box.add_child(prop_b)
+		elif spouse_id != vid and engaged_id != vid and not RomanceFamilySystem.is_dating(sim, vid) and hearts >= 6:
+			var has_br: bool = sim.count_item("PearlBrooch") > 0
+			var br_b: Button = _make_button("♥ 赠珍珠贝定情" if has_br else "需定情珍珠贝", "amber" if has_br else "wood", func() -> void:
+				romance_brooch_requested.emit(vid_cap)
+			, Vector2(122, 34), 12, 10, 4)
+			_v_actions_box.add_child(br_b)
+
 	var svc_lbl: String = String(vdef.get("service_label", ""))
 	if not svc_lbl.is_empty():
 		var svc_var: String = "amber" if (String(vdef.get("service", "")) == "open_auction" and sim.has_auctionable_treasure()) else "wood"
 		var svc_b: Button = _make_button(svc_lbl, svc_var, func() -> void:
 			villager_service_requested.emit(vid_cap)
-		, Vector2(108, 34), 12, 12, 4)
+		, Vector2(102, 34), 12, 10, 4)
 		_v_actions_box.add_child(svc_b)
 
-	_v_actions_box.add_child(_make_button("关闭", "pill", func() -> void: close_all_modals(), Vector2(72, 34), 12, 12, 4))
+	_v_actions_box.add_child(_make_button("关闭", "pill", func() -> void: close_all_modals(), Vector2(64, 34), 12, 10, 4))
 
 	_v_gift_scroll.visible = _v_gift_open and not gifted_today
 	for c in _v_gift_grid.get_children():
@@ -1290,10 +1338,10 @@ func refresh_villager_modal(vid: String) -> void:
 
 
 func _build_villagers_modal() -> void:
-	var m: Dictionary = _create_modal_backdrop("岛民名录与好感羁绊", 868, 606, "portrait_npc_mu")
+	var m: Dictionary = _create_modal_backdrop("岛民名录与浪漫羁绊（全10位）", 884, 620, "portrait_npc_mu")
 	_villagers_modal = m["backdrop"]
 	var sub_l: Label = Label.new()
-	sub_l.text = "每天聊天 +8♥ · 赠礼最高 +25♥ · 达成 2♥/4♥ 可解锁秘密航道、星潮夜与永久舰队加成"
+	sub_l.text = "每天聊天 +8♥ · 赠礼最高 +25♥ · 好感上限 10♥ · 小岚/汐月/小渔支持 6♥ 定情与 10♥ 潮汐求婚成家"
 	sub_l.add_theme_font_override("font", font_serif_reg)
 	sub_l.add_theme_font_size_override("font_size", 12)
 	sub_l.add_theme_color_override("font_color", UITheme.INK_MUTED)
@@ -1326,9 +1374,8 @@ func refresh_villagers_directory() -> void:
 		var sec_name: String = String(TerrainData.SEA_SECTORS.get(sec_id, {}).get("name", sec_id))
 		var pts: int = int(vs.get("pts", 0))
 		var hearts: int = sim.get_villager_heart_count(vid)
-		var h_str: String = ""
-		for hi in range(VillagerDatabase.MAX_HEARTS):
-			h_str += "♥" if hi < hearts else "♡"
+		var rel_lbl: String = RomanceFamilySystem.get_relationship_label(sim, vid)
+		var is_rom: bool = RomanceFamilySystem.is_romanceable(vid)
 		var talked: bool = int(vs.get("last_talk_day", 0)) >= sim.day
 		var gifted: bool = int(vs.get("last_gift_day", 0)) >= sim.day
 		var q: Dictionary = vdef.get("quest", {})
@@ -1365,23 +1412,23 @@ func refresh_villagers_directory() -> void:
 		var nm: Label = Label.new()
 		nm.text = "%s · %s" % [String(vdef["name"]), String(vdef["title"])]
 		nm.add_theme_font_override("font", font_serif_bold)
-		nm.add_theme_font_size_override("font_size", 14)
+		nm.add_theme_font_size_override("font_size", 13)
 		nm.add_theme_color_override("font_color", UITheme.INK_DARK if unlocked else UITheme.INK_MUTED)
 		nr.add_child(nm)
 		var hl: Label = Label.new()
-		hl.text = "%s %d" % [h_str, pts]
+		hl.text = "♥%d/10 · %s" % [hearts, rel_lbl]
 		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		hl.add_theme_font_override("font", font_serif_bold)
 		hl.add_theme_font_size_override("font_size", 11)
-		hl.add_theme_color_override("font_color", Color("#C94A4A"))
+		hl.add_theme_color_override("font_color", Color("#C94A4A") if is_rom else Color("#A55C32"))
 		nr.add_child(hl)
 		rv.add_child(nr)
 
 		var loc_l: Label = Label.new()
-		loc_l.text = "%s · %s  |  %s · %s" % [
+		loc_l.text = "%s · %s  |  %s · %s  |  %d/200" % [
 			sec_name, "已开拓" if unlocked else "◇ 迷雾未开拓",
-			"今日已聊" if talked else "待聊天", "已赠礼" if gifted else "可赠礼"
+			"今日已聊" if talked else "待聊天", "已赠礼" if gifted else "可赠礼", pts
 		]
 		loc_l.add_theme_font_override("font", font_serif_reg)
 		loc_l.add_theme_font_size_override("font_size", 10)
@@ -1391,7 +1438,7 @@ func refresh_villagers_directory() -> void:
 		var disc: Array = vs.get("discovered_loved", [])
 		var fav_l: Label = Label.new()
 		if disc.is_empty():
-			fav_l.text = "已知最爱：多聊天或试送礼物即可发现~"
+			fav_l.text = "已知最爱：多聊天或试送礼物即可发现~" + ("（可攻略♥）" if is_rom else "")
 		else:
 			var fn: Array = []
 			for li in disc:
@@ -1590,7 +1637,7 @@ func _build_title_overlay() -> void:
 	conch_tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	eyebrow_h.add_child(conch_tr)
 	var sub_lbl: Label = Label.new()
-	sub_lbl.text = "QIANG'S COASTAL LIFE  ·  十年渔港逆袭物语"
+	sub_lbl.text = "QIANG'S COASTAL LIFE  ·  完整版 v5.0"
 	sub_lbl.add_theme_font_override("font", font_serif_bold)
 	sub_lbl.add_theme_font_size_override("font_size", 11)
 	sub_lbl.add_theme_color_override("font_color", Color("#786B5B"))
@@ -1611,7 +1658,7 @@ func _build_title_overlay() -> void:
 	col.add_child(rule_bar)
 
 	var tagline_lbl: Label = Label.new()
-	tagline_lbl.text = "潮起十年渔港梦 · 盘坑盲盒 · 码头竞价 · 四季人生"
+	tagline_lbl.text = "潮起十年渔港梦 · 盘坑盲盒 · 水上浮城 · 浪漫成家 · 渔港复兴"
 	tagline_lbl.add_theme_font_override("font", font_serif_reg)
 	tagline_lbl.add_theme_font_size_override("font_size", 14)
 	tagline_lbl.add_theme_color_override("font_color", Color("#5C5145"))
@@ -2042,10 +2089,11 @@ func _populate_ending_badges(box: HBoxContainer, unlocked: Array, _parchment_bg:
 	for c in box.get_children():
 		c.queue_free()
 	var specs: Array = [
-		["EscapedVictory", "烽火", "signal_beacon"],
-		["RaftVoyageVictory", "远航", "raft_sailing"],
-		["RadioRescueVictory", "灯塔", "lighthouse_tower"],
-		["HarborLordVictory", "港主", "archipelago_monument"],
+		["EndingHarborMaster", "总舵", "archipelago_monument"],
+		["EndingFloatTycoon", "浮城", "floating_deck"],
+		["EndingRighteousSoul", "守义", "harbor_shrine"],
+		["EndingWarmFamily", "家灯", "item_wedding_cake"],
+		["EndingTideLegend", "渔王", "boat_lv6_flagship"],
 	]
 	for sp in specs:
 		var got: bool = sp[0] in unlocked
@@ -2156,11 +2204,13 @@ func close_all_modals() -> void:
 		_villagers_modal.visible = false
 	if _auction_modal != null:
 		_auction_modal.visible = false
+	if _restoration_modal != null:
+		_restoration_modal.visible = false
 	toggle_audio_popover(0)
 
 
 func is_any_modal_open() -> bool:
-	return _inv_modal.visible or _build_modal.visible or _handbook_modal.visible or _merchant_modal.visible or _fleet_modal.visible or _cabin_modal.visible or _event_modal.visible or _story_modal.visible or _save_modal.visible or (_villager_modal != null and _villager_modal.visible) or (_villagers_modal != null and _villagers_modal.visible) or (_auction_modal != null and _auction_modal.visible)
+	return _inv_modal.visible or _build_modal.visible or _handbook_modal.visible or _merchant_modal.visible or _fleet_modal.visible or _cabin_modal.visible or _event_modal.visible or _story_modal.visible or _save_modal.visible or (_villager_modal != null and _villager_modal.visible) or (_villagers_modal != null and _villagers_modal.visible) or (_auction_modal != null and _auction_modal.visible) or (_restoration_modal != null and _restoration_modal.visible)
 
 
 func toggle_modal(which: String) -> void:
@@ -2202,7 +2252,7 @@ func toggle_modal(which: String) -> void:
 			target = _cabin_modal
 		"event":
 			target = _event_modal
-		"story":
+		"story", "drama":
 			target = _story_modal
 		"save":
 			target = _save_modal
@@ -2210,6 +2260,8 @@ func toggle_modal(which: String) -> void:
 			target = _villagers_modal
 		"auction":
 			target = _auction_modal
+		"restoration":
+			target = _restoration_modal
 	if target == null:
 		return
 	var opening: bool = not target.visible
@@ -2238,7 +2290,7 @@ func toggle_modal(which: String) -> void:
 				refresh_cabin_modal()
 			"event":
 				refresh_event_modal()
-			"story":
+			"story", "drama":
 				refresh_story_modal()
 			"save":
 				refresh_save_modal()
@@ -2246,6 +2298,175 @@ func toggle_modal(which: String) -> void:
 				refresh_villagers_directory()
 			"auction":
 				refresh_auction_modal()
+			"restoration":
+				refresh_restoration_modal()
+
+
+func _build_restoration_modal() -> void:
+	var m: Dictionary = _create_modal_backdrop("老渔港复兴殿堂 · 六大馆室修复", 904, 636, "harbor_shrine")
+	_restoration_modal = m["backdrop"]
+	_restoration_hdr_lbl = Label.new()
+	_restoration_hdr_lbl.add_theme_font_override("font", font_serif_bold)
+	_restoration_hdr_lbl.add_theme_font_size_override("font_size", 13)
+	_restoration_hdr_lbl.add_theme_color_override("font_color", UITheme.INK_SEA)
+	m["body"].add_child(_restoration_hdr_lbl)
+
+	var sc: ScrollContainer = ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	m["body"].add_child(sc)
+	_restoration_box = VBoxContainer.new()
+	_restoration_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_restoration_box.add_theme_constant_override("separation", 10)
+	sc.add_child(_restoration_box)
+
+
+func refresh_restoration_modal() -> void:
+	if _restoration_box == null or sim == null:
+		return
+	for c in _restoration_box.get_children():
+		c.queue_free()
+	var restored_cnt: int = HarborRestorationSystem.get_completed_count(sim)
+	var shrine_ready: bool = HarborRestorationSystem.is_hall_complete(sim, "tide_sea_shrine")
+	var prayer_id: String = String(sim.shrine_prayer)
+	var prayer_txt: String = "未祈愿"
+	if prayer_id == "low_tide":
+		prayer_txt = "大退潮盲盒祈愿（已显灵）"
+	elif prayer_id == "star_tide":
+		prayer_txt = "荧光星潮夜祈愿（已显灵）"
+	_restoration_hdr_lbl.text = "已修复馆室：%d / %d  ·  当前海神祈潮：%s  ·  [K] 随时查看" % [
+		restored_cnt, HarborRestorationSystem.HALLS.size(), prayer_txt
+	]
+
+	# Top Action Card: Sea Shrine Prayers + Decade Finale
+	var pray_card: PanelContainer = PanelContainer.new()
+	pray_card.add_theme_stylebox_override("panel", UITheme.parchment_card("teal" if shrine_ready else "normal", 14, 10))
+	var pray_h: HBoxContainer = HBoxContainer.new()
+	pray_h.add_theme_constant_override("separation", 10)
+	var pray_l: Label = Label.new()
+	pray_l.text = "潮汐海神祠祈愿（即刻控潮显灵）：" if shrine_ready else "潮汐海神祠祈愿（修复「潮汐海神祠」后开启控潮）："
+	pray_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pray_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pray_l.add_theme_font_override("font", font_serif_bold)
+	pray_l.add_theme_font_size_override("font_size", 12)
+	pray_l.add_theme_color_override("font_color", UITheme.INK_SEA if shrine_ready else UITheme.INK_MUTED)
+	pray_h.add_child(pray_l)
+	var p1_btn: Button = _make_button("大退潮祈愿", "amber" if prayer_id == "low_tide" else ("teal" if shrine_ready else "pill"), func() -> void:
+		shrine_prayer_requested.emit("low_tide")
+	, Vector2(118, 32), 11, 10, 4)
+	p1_btn.disabled = not shrine_ready
+	pray_h.add_child(p1_btn)
+	var p2_btn: Button = _make_button("荧光星潮祈愿", "amber" if prayer_id == "star_tide" else ("teal" if shrine_ready else "pill"), func() -> void:
+		shrine_prayer_requested.emit("star_tide")
+	, Vector2(128, 32), 11, 10, 4)
+	p2_btn.disabled = not shrine_ready
+	pray_h.add_child(p2_btn)
+	if restored_cnt >= 6 or CalendarFestivalSystem.get_year(sim.day) >= 4:
+		var fin_btn: Button = _make_button("★ 十年灯火大典", "amber", func() -> void:
+			close_all_modals()
+			decade_ending_requested.emit()
+		, Vector2(138, 32), 11, 10, 4)
+		pray_h.add_child(fin_btn)
+	pray_card.add_child(pray_h)
+	_restoration_box.add_child(pray_card)
+
+	# 2-Column Grid of 6 Restoration Halls
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	_restoration_box.add_child(grid)
+
+	for hdef in HarborRestorationSystem.HALLS:
+		var hid: String = String(hdef["id"])
+		var done_arr: Array = sim.restoration_state.get(hid, [false, false, false])
+		var completed: bool = HarborRestorationSystem.is_hall_complete(sim, hid)
+		var slots: Array = hdef.get("slots", [])
+		var filled_cnt: int = 0
+		for v in done_arr:
+			if bool(v):
+				filled_cnt += 1
+
+		var card: PanelContainer = PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", UITheme.parchment_card("ready" if completed else "normal", 14, 10))
+		var cv: VBoxContainer = VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 6)
+		card.add_child(cv)
+
+		var hdr_row: HBoxContainer = HBoxContainer.new()
+		hdr_row.add_theme_constant_override("separation", 8)
+		var h_nm: Label = Label.new()
+		h_nm.text = "%s · %s" % [String(hdef["name"]), String(hdef.get("subtitle", ""))]
+		h_nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h_nm.add_theme_font_override("font", font_serif_bold)
+		h_nm.add_theme_font_size_override("font_size", 14)
+		h_nm.add_theme_color_override("font_color", UITheme.INK_GOOD if completed else UITheme.INK_DARK)
+		hdr_row.add_child(h_nm)
+		var h_prog: Label = Label.new()
+		h_prog.text = "✓ 已复兴" if completed else "%d / %d" % [filled_cnt, slots.size()]
+		h_prog.add_theme_font_override("font", font_serif_bold)
+		h_prog.add_theme_font_size_override("font_size", 12)
+		h_prog.add_theme_color_override("font_color", UITheme.INK_GOOD if completed else UITheme.INK_GOLD)
+		hdr_row.add_child(h_prog)
+		cv.add_child(hdr_row)
+
+		var rew_l: Label = Label.new()
+		rew_l.text = "永久特权：%s（奖励 +%d 金）" % [String(hdef.get("perk", "")), int(hdef.get("reward_gold", 0))]
+		rew_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rew_l.add_theme_font_override("font", font_serif_reg)
+		rew_l.add_theme_font_size_override("font_size", 11)
+		rew_l.add_theme_color_override("font_color", UITheme.INK_SEA if completed else UITheme.INK_MUTED)
+		cv.add_child(rew_l)
+
+		for si in range(slots.size()):
+			var sl: Dictionary = slots[si]
+			var req_id: String = String(sl["item"])
+			var req_qty: int = int(sl["qty"])
+			var sl_done: bool = si < done_arr.size() and bool(done_arr[si])
+			var have: int = sim.count_item(req_id)
+			var can_give: bool = (not sl_done) and have >= req_qty
+			var item_nm: String = String(ItemDatabase.get_item(req_id).get("name", req_id))
+
+			var srow: HBoxContainer = HBoxContainer.new()
+			srow.add_theme_constant_override("separation", 8)
+			var str_ic: TextureRect = TextureRect.new()
+			str_ic.texture = SpriteLibrary.get_item_tex(req_id)
+			str_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			str_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			str_ic.custom_minimum_size = Vector2(24, 24)
+			str_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			srow.add_child(str_ic)
+
+			var sl_lbl: Label = Label.new()
+			sl_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sl_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			sl_lbl.text = "%s ×%d  (%d/%d)" % [item_nm, req_qty, req_qty if sl_done else mini(have, req_qty), req_qty]
+			sl_lbl.add_theme_font_override("font", font_serif_bold if can_give else font_serif_reg)
+			sl_lbl.add_theme_font_size_override("font_size", 11)
+			sl_lbl.add_theme_color_override("font_color", UITheme.INK_GOOD if sl_done else (UITheme.INK_DARK if can_give else UITheme.INK_MUTED))
+			srow.add_child(sl_lbl)
+
+			if sl_done:
+				var ok_l: Label = Label.new()
+				ok_l.text = "✓ 已供奉"
+				ok_l.add_theme_font_override("font", font_serif_bold)
+				ok_l.add_theme_font_size_override("font_size", 11)
+				ok_l.add_theme_color_override("font_color", UITheme.INK_GOOD)
+				srow.add_child(ok_l)
+			else:
+				var hid_cap: String = hid
+				var si_cap: int = si
+				var gb: Button = _make_button("供奉", "teal" if can_give else "pill", func() -> void:
+					hall_contribute_requested.emit(hid_cap, si_cap)
+				, Vector2(68, 26), 11, 8, 2)
+				gb.disabled = not can_give
+				if not can_give:
+					gb.add_theme_stylebox_override("disabled", UITheme.make_flat(Color("#EFECE4"), Color("#D0C8B8"), 1, 10, 8.0, 8.0, 2.0, 2.0))
+					gb.add_theme_color_override("font_disabled_color", UITheme.INK_MUTED)
+				srow.add_child(gb)
+			cv.add_child(srow)
+		grid.add_child(card)
 
 
 func _build_auction_modal() -> void:
@@ -2683,17 +2904,20 @@ func refresh_inventory() -> void:
 		_recipe_grid.add_child(btn)
 
 
+const BUILD_TAB_TYPES: Dictionary = {
+	1: ["FloatingDeck", "DriftNetWall", "AquacultureCage", "SeafoodFactory", "DesalinationTower", "LivestreamBooth"],
+	2: ["SeafoodKitchen", "WoodenPier", "FishMarketStall", "CrewBarracks", "WatchTower", "CargoWarehouse", "ArchipelagoMonument"],
+	3: ["HarborLantern", "FlowerArch", "ShellFountain", "Hammock", "WindChime", "TeaStove"],
+	4: ["Campfire", "LeanToShelter", "TimberHut", "WaterStill", "TideFishTrap", "DryingRack", "Raft", "SignalBeacon"],
+}
+
+
 func refresh_build_menu() -> void:
 	for ti in range(_build_tab_btns.size()):
 		UITheme.style_button(_build_tab_btns[ti], "teal" if ti == _build_tab else "wood", 12, 12, 4)
 	for c in _build_grid.get_children():
 		c.queue_free()
-	var cat_filter: Dictionary = {
-		1: ["SeafoodKitchen", "WoodenPier", "FishMarketStall", "CrewBarracks", "WatchTower", "CargoWarehouse", "ArchipelagoMonument"],
-		2: ["HarborLantern", "FlowerArch", "ShellFountain", "Hammock", "WindChime", "TeaStove"],
-		3: ["Campfire", "LeanToShelter", "TimberHut", "WaterStill", "TideFishTrap", "DryingRack", "Raft", "SignalBeacon"],
-	}
-	var allowed: Array = cat_filter.get(_build_tab, [])
+	var allowed: Array = BUILD_TAB_TYPES.get(_build_tab, [])
 	for btype in ItemDatabase.BUILDING_ORDER:
 		if _build_tab != 0 and not (btype in allowed):
 			continue
@@ -3184,10 +3408,19 @@ func refresh_merchant() -> void:
 			var kind: String = String(offer.get("kind", "bundle"))
 			var cost: int = int(offer.get("cost", 0))
 			var owned: bool = (kind == "equip" and sim.has_equip(String(offer["item"]))) or (kind == "boat" and sim.boat_tier >= int(offer["tier"]))
-			var need_lv2: bool = (kind == "boat" and int(offer["tier"]) == 3 and sim.boat_tier < 2)
+			var lock_txt: String = ""
+			if kind == "boat" and not owned:
+				var bt_o: int = int(offer["tier"])
+				if bt_o > sim.boat_tier + 1:
+					lock_txt = "需先升 Lv.%d" % (bt_o - 1)
+				elif not String(offer.get("req_hall", "")).is_empty() and not HarborRestorationSystem.is_hall_complete(sim, String(offer["req_hall"])):
+					lock_txt = "需复兴龙骨船坞"
+				elif int(offer.get("req_halls_count", 0)) > 0 and HarborRestorationSystem.get_completed_count(sim) < int(offer["req_halls_count"]):
+					lock_txt = "需复兴 %d 座殿堂" % int(offer["req_halls_count"])
+			var boat_locked: bool = not lock_txt.is_empty()
 			var card: PanelContainer = PanelContainer.new()
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			card.add_theme_stylebox_override("panel", UITheme.parchment_card("locked" if owned else ("ready" if (not need_lv2 and sim.gold >= cost) else "normal"), 14, 10))
+			card.add_theme_stylebox_override("panel", UITheme.parchment_card("locked" if owned else ("ready" if (not boat_locked and sim.gold >= cost) else "normal"), 14, 10))
 			var hb: HBoxContainer = HBoxContainer.new()
 			hb.add_theme_constant_override("separation", 12)
 			card.add_child(hb)
@@ -3228,8 +3461,8 @@ func refresh_merchant() -> void:
 				ob.add_theme_stylebox_override("disabled", UITheme.make_flat(Color("#ECF0E8"), Color("#B0C4B6"), 1, 10, 10.0, 10.0, 4.0, 4.0))
 				ob.add_theme_color_override("font_disabled_color", UITheme.INK_GOOD)
 				btn_row.add_child(ob)
-			elif need_lv2:
-				var nb: Button = _make_button("需先升 Lv.2", "wood", func() -> void: pass, Vector2(114, 30), 11, 10, 3)
+			elif boat_locked:
+				var nb: Button = _make_button(lock_txt, "wood", func() -> void: pass, Vector2(124, 30), 11, 10, 3)
 				nb.disabled = true
 				nb.add_theme_stylebox_override("disabled", UITheme.make_flat(Color("#F0EBE0"), Color("#CFC3AE"), 1, 10, 10.0, 10.0, 4.0, 4.0))
 				nb.add_theme_color_override("font_disabled_color", UITheme.INK_MUTED)
@@ -3541,17 +3774,16 @@ func refresh_handbook() -> void:
 	for c in _handbook_box.get_children():
 		c.queue_free()
 	if _hb_tab_codex_btn != null:
-		UITheme.style_button(_hb_tab_codex_btn, "teal" if _handbook_tab == 0 else "wood", 13, 18, 5)
+		UITheme.style_button(_hb_tab_codex_btn, "teal" if _handbook_tab == 0 else "wood", 13, 14, 5)
 	if _hb_tab_chart_btn != null:
-		UITheme.style_button(_hb_tab_chart_btn, "teal" if _handbook_tab == 1 else "wood", 13, 18, 5)
+		UITheme.style_button(_hb_tab_chart_btn, "teal" if _handbook_tab == 1 else "wood", 13, 14, 5)
 	if _hb_tab_story_btn != null:
-		UITheme.style_button(_hb_tab_story_btn, "teal" if _handbook_tab == 2 else "wood", 13, 18, 5)
+		UITheme.style_button(_hb_tab_story_btn, "teal" if _handbook_tab == 2 else "wood", 13, 14, 5)
+	if _hb_tab_album_btn != null:
+		UITheme.style_button(_hb_tab_album_btn, "teal" if _handbook_tab == 3 else "wood", 13, 14, 5)
 
 	if _handbook_tab == 0:
-		var found_cnt: int = 0
-		for sid_k in ItemDatabase.SEAFOOD_CODEX_IDS:
-			if int(sim.seafood_caught.get(String(sid_k), 0)) > 0:
-				found_cnt += 1
+		var found_cnt: int = sim.get_codex_count()
 		var sum_card: PanelContainer = PanelContainer.new()
 		sum_card.add_theme_stylebox_override("panel", UITheme.parchment_card("teal", 14, 7))
 		var sum_l: Label = Label.new()
@@ -3636,16 +3868,20 @@ func refresh_handbook() -> void:
 		_populate_sea_chart_cards(_handbook_box)
 		return
 
+	if _handbook_tab == 3:
+		_populate_decade_album_tab(_handbook_box)
+		return
+
 	var prog: Dictionary = StoryManager.get_story_progress(sim)
 	var hdr_card: PanelContainer = PanelContainer.new()
 	hdr_card.add_theme_stylebox_override("panel", UITheme.parchment_card("teal", 14, 9))
 	var hdr_v: VBoxContainer = VBoxContainer.new()
 	hdr_v.add_theme_constant_override("separation", 4)
 	var hdr_l: Label = Label.new()
-	hdr_l.text = "《强哥的一生 · 破浪少年》  章节 %d / %d   ·   潮汐回声 %d / %d   ·   盘坑 %d 次   ·   竞价 %d 胜" % [
+	hdr_l.text = "《强哥的一生 · 潮起十年渔港梦》  章节 %d / %d   ·   短剧 %d / %d   ·   复兴 %d/6" % [
 		int(prog["chapter"]), int(prog["total_chapters"]),
-		int(prog["echoes_found"]), int(prog["total_echoes"]),
-		sim.pits_cleared, sim.auctions_won
+		int(prog["dramas_seen"]), int(prog["total_dramas"]),
+		HarborRestorationSystem.get_completed_count(sim)
 	]
 	hdr_l.add_theme_font_override("font", font_serif_bold)
 	hdr_l.add_theme_font_size_override("font_size", 13)
@@ -3700,25 +3936,28 @@ func refresh_handbook() -> void:
 	cal_card.add_child(cal_h)
 	_handbook_box.add_child(cal_card)
 
-	var sec1: Label = Label.new()
-	sec1.text = "主线章节（第一幕 · 破浪少年）"
-	sec1.add_theme_font_override("font", font_serif_bold)
-	sec1.add_theme_font_size_override("font_size", 14)
-	sec1.add_theme_color_override("font_color", UITheme.INK_GOLD)
-	_handbook_box.add_child(sec1)
-
+	var last_act: int = 0
 	for ch in StoryManager.CHAPTERS:
+		var act_n: int = int(ch.get("act", 1))
+		if act_n != last_act:
+			last_act = act_n
+			var act_l: Label = Label.new()
+			act_l.text = String(StoryManager.ACT_TITLES.get(act_n, "第 %d 幕" % act_n))
+			act_l.add_theme_font_override("font", font_serif_bold)
+			act_l.add_theme_font_size_override("font_size", 13)
+			act_l.add_theme_color_override("font_color", UITheme.INK_GOLD)
+			_handbook_box.add_child(act_l)
 		var cn: int = int(ch["chapter_num"])
 		var unlocked: bool = sim.is_chapter_unlocked(cn)
 		var row: PanelContainer = PanelContainer.new()
-		row.add_theme_stylebox_override("panel", UITheme.parchment_card("ready" if unlocked else "locked", 14, 8))
+		row.add_theme_stylebox_override("panel", UITheme.parchment_card("ready" if unlocked else "locked", 14, 7))
 		var rh: HBoxContainer = HBoxContainer.new()
 		rh.add_theme_constant_override("separation", 10)
 		var lb: Label = Label.new()
 		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lb.text = "%s  %s — %s" % ["✓" if unlocked else "◇", ch["title"], ch["summary"] if unlocked else "乘海风探索群岛，吹响海螺寻找下一封回声…"]
+		lb.text = "%s  %s — %s" % ["✓" if unlocked else "◇", ch["title"], ch["summary"] if unlocked else "继续经营浮城、结交岛民与复兴老渔港即可解锁…"]
 		lb.add_theme_font_override("font", font_serif_bold if unlocked else font_serif_reg)
 		lb.add_theme_font_size_override("font_size", 12)
 		lb.add_theme_color_override("font_color", UITheme.INK_GOOD if unlocked else UITheme.INK_MUTED)
@@ -3764,24 +4003,100 @@ func refresh_handbook() -> void:
 		row_e.add_child(vb_e)
 		_handbook_box.add_child(row_e)
 
-	var sec3: Label = Label.new()
-	sec3.text = "群岛目标"
-	sec3.add_theme_font_override("font", font_serif_bold)
-	sec3.add_theme_font_size_override("font_size", 14)
-	sec3.add_theme_color_override("font_color", UITheme.INK_GOLD)
-	_handbook_box.add_child(sec3)
 
-	for h in sim.handbook:
-		var done: bool = bool(h["ok"])
-		var row_g: PanelContainer = PanelContainer.new()
-		row_g.add_theme_stylebox_override("panel", UITheme.parchment_card("ready" if done else "normal", 14, 8))
-		var lb_g: Label = Label.new()
-		lb_g.text = "%s   %s  —  %s" % ["✓" if done else "◇", h["title"], h["hint"]]
-		lb_g.add_theme_font_override("font", font_serif_bold if done else font_serif_reg)
-		lb_g.add_theme_font_size_override("font_size", 12)
-		lb_g.add_theme_color_override("font_color", UITheme.INK_GOOD if done else UITheme.INK_DARK)
-		row_g.add_child(lb_g)
-		_handbook_box.add_child(row_g)
+func _populate_decade_album_tab(box: VBoxContainer) -> void:
+	var lv: Dictionary = sim.life_values
+	var spouse_id: String = String(sim.romance_state.get("spouse_id", ""))
+	var sp_name: String = String(VillagerDatabase.get_villager(spouse_id).get("name", "暂未成家")) if not spouse_id.is_empty() else "暂未成家"
+	var pred_id: String = sim.evaluate_life_ending()
+	var pred_name: String = String(StoryManager.get_ending_def(pred_id).get("title", "终章 · 十年灯火总舵主"))
+
+	var top_card: PanelContainer = PanelContainer.new()
+	top_card.add_theme_stylebox_override("panel", UITheme.parchment_card("gold", 14, 10))
+	var tv: VBoxContainer = VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 5)
+	var th: HBoxContainer = HBoxContainer.new()
+	th.add_theme_constant_override("separation", 10)
+	var tl: Label = Label.new()
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tl.text = "《强哥十年人生相册》 · 留影 %d / %d   ·   海岛伴侣：%s" % [sim.album_entries.size(), StoryManager.ALBUM_MILESTONES.size(), sp_name]
+	tl.add_theme_font_override("font", font_serif_bold)
+	tl.add_theme_font_size_override("font_size", 14)
+	tl.add_theme_color_override("font_color", UITheme.INK_DARK)
+	th.add_child(tl)
+	var drama_btn: Button = _make_button("★ 赶海短剧剧场 (%d/12)" % sim.drama_seen.size(), "amber", func() -> void:
+		close_all_modals()
+		drama_trigger_requested.emit("")
+	, Vector2(178, 32), 11, 10, 4)
+	th.add_child(drama_btn)
+	tv.add_child(th)
+
+	var vl: Label = Label.new()
+	vl.text = "守义初心 %d   ·   商海魄力 %d   ·   烟火温情 %d   |   当前预测终章：%s" % [
+		int(lv.get("righteous", 0)), int(lv.get("tycoon", 0)), int(lv.get("warmth", 0)), pred_name
+	]
+	vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vl.add_theme_font_override("font", font_serif_reg)
+	vl.add_theme_font_size_override("font_size", 12)
+	vl.add_theme_color_override("font_color", UITheme.INK_SEA)
+	tv.add_child(vl)
+	top_card.add_child(tv)
+	box.add_child(top_card)
+
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 8)
+	box.add_child(grid)
+	for m in StoryManager.ALBUM_MILESTONES:
+		var mid: String = String(m["id"])
+		var got: bool = mid in sim.album_entries
+		var card: PanelContainer = PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", UITheme.parchment_card("ready" if got else "locked", 12, 8))
+		var ch: HBoxContainer = HBoxContainer.new()
+		ch.add_theme_constant_override("separation", 10)
+		var itr: TextureRect = TextureRect.new()
+		itr.texture = SpriteLibrary.get_tex(String(m.get("icon", "item_echo_conch")))
+		itr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		itr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		itr.custom_minimum_size = Vector2(44, 44)
+		itr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		itr.modulate = Color.WHITE if got else Color(0.28, 0.25, 0.22, 0.65)
+		ch.add_child(itr)
+		var cv: VBoxContainer = VBoxContainer.new()
+		cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cv.add_theme_constant_override("separation", 2)
+		var ct: Label = Label.new()
+		ct.text = ("★ " if got else "◇ ") + String(m["title"])
+		ct.add_theme_font_override("font", font_serif_bold)
+		ct.add_theme_font_size_override("font_size", 13)
+		ct.add_theme_color_override("font_color", UITheme.INK_GOOD if got else UITheme.INK_MUTED)
+		cv.add_child(ct)
+		var cc: Label = Label.new()
+		cc.text = String(m["caption"]) if got else "完成对应海岛人生里程碑后洗印收录"
+		cc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cc.add_theme_font_override("font", font_serif_reg)
+		cc.add_theme_font_size_override("font_size", 11)
+		cc.add_theme_color_override("font_color", UITheme.INK_BODY if got else UITheme.INK_MUTED)
+		cv.add_child(cc)
+		ch.add_child(cv)
+		card.add_child(ch)
+		grid.add_child(card)
+
+	var end_sec: Label = Label.new()
+	end_sec.text = "五大治愈人生终章收藏（达成复兴 6/6 或第 4 年可在 [K] 复兴殿堂开启十年大典）"
+	end_sec.add_theme_font_override("font", font_serif_bold)
+	end_sec.add_theme_font_size_override("font_size", 12)
+	end_sec.add_theme_color_override("font_color", UITheme.INK_GOLD)
+	box.add_child(end_sec)
+	var meta_a: Dictionary = SaveManager.load_meta(save_dir_override)
+	var unlocked_a: Array = meta_a.get("unlocked_endings", [])
+	var end_row: HBoxContainer = HBoxContainer.new()
+	end_row.add_theme_constant_override("separation", 6)
+	_populate_ending_badges(end_row, unlocked_a, true)
+	box.add_child(end_row)
 
 
 func refresh_cabin_modal() -> void:
@@ -3883,11 +4198,12 @@ func refresh_event_modal() -> void:
 func refresh_story_modal() -> void:
 	for c in _story_choices_box.get_children():
 		c.queue_free()
-	var st: Dictionary = sim.active_story
+	var is_drama: bool = sim.active_story.is_empty() and not sim.active_drama.is_empty()
+	var st: Dictionary = sim.active_drama if is_drama else sim.active_story
 	if st.is_empty():
 		close_all_modals()
 		return
-	_story_title_lbl.text = String(st.get("title", "未寄出的海风信"))
+	_story_title_lbl.text = String(st.get("title", "海风物语"))
 	_story_speaker_lbl.text = String(st.get("speaker", ""))
 	_story_portrait_tr.texture = SpriteLibrary.get_tex(String(st.get("portrait", "item_echo_conch")))
 	_story_body_lbl.text = String(st.get("body", ""))
@@ -3897,7 +4213,10 @@ func refresh_story_modal() -> void:
 		var idx: int = i
 		var variant: String = "choice_teal" if i == 0 else "choice_amber"
 		var btn: Button = _make_button("●  %s" % String(ch.get("label", "继续倾听")), variant, func() -> void:
-			story_choice_selected.emit(idx)
+			if is_drama:
+				drama_choice_selected.emit(idx)
+			else:
+				story_choice_selected.emit(idx)
 			close_all_modals()
 		, Vector2(0, 40), 13, 18, 6)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4151,43 +4470,53 @@ func refresh_hud(is_muted: bool, build_mode: bool, build_type: String, ghost_che
 			var meta: Dictionary = SaveManager.load_meta(save_dir_override)
 			var unlocked: Array = meta.get("unlocked_endings", [])
 			var ecnt: int = unlocked.size()
-			match sim.end_state:
-				"EscapedVictory":
-					_end_title.text = "求救成功 · 烽火获救"
-					_end_title.add_theme_color_override("font_color", UITheme.INK_GOOD)
-					if _end_closing_lbl != null:
-						_end_closing_lbl.text = "升起的烽火穿过海雾，远方的船鸣为你而响。"
-					_btn_sandbox.visible = true
-				"RaftVoyageVictory":
-					_end_title.text = "破浪远航 · 自由之海"
-					_end_title.add_theme_color_override("font_color", UITheme.INK_GOLD)
-					if _end_closing_lbl != null:
-						_end_closing_lbl.text = "木筏越过珊瑚外海，地平线上还有新的岛屿与星光。"
-					_btn_sandbox.visible = true
-				"RadioRescueVictory":
-					_end_title.text = "海风回响 · 久别重逢" if (sim.cozy_mode or sim.story_chapter >= 5 or sim.is_chapter_unlocked(5)) else "灯塔呼救 · 完美真结局"
-					_end_title.add_theme_color_override("font_color", UITheme.INK_SEA)
-					if _end_closing_lbl != null:
-						_end_closing_lbl.text = "海风终于把这封跨越二十年的信送到了。"
-					_btn_sandbox.visible = true
-				"HarborLordVictory":
-					_end_title.text = "渔港盛世 · 群岛港主"
-					_end_title.add_theme_color_override("font_color", UITheme.INK_GOLD)
-					if _end_closing_lbl != null:
-						_end_closing_lbl.text = "四岛据点尽归麾下，你的渔港成为整片群岛最温暖的明灯。"
-					_btn_sandbox.visible = true
-				_:
-					_end_title.text = "生存终止 · %s" % sim.death_reason
-					_end_title.add_theme_color_override("font_color", UITheme.INK_WARN)
-					if _end_closing_lbl != null:
-						_end_closing_lbl.text = "潮汐暂歇于此，但你的漂流日记已留给下一段旅程。"
-					_btn_sandbox.visible = false
+			if StoryManager.LIFE_ENDINGS.has(sim.end_state):
+				var le: Dictionary = StoryManager.get_ending_def(sim.end_state)
+				_end_title.text = String(le.get("title", "终章 · 十年灯火总舵主"))
+				_end_title.add_theme_color_override("font_color", UITheme.INK_GOLD)
+				if _end_closing_lbl != null:
+					_end_closing_lbl.text = "%s\n%s" % [String(le.get("body", "")), String(le.get("quote", ""))]
+				_btn_sandbox.visible = true
+			else:
+				match sim.end_state:
+					"EscapedVictory":
+						_end_title.text = "求救成功 · 烽火获救"
+						_end_title.add_theme_color_override("font_color", UITheme.INK_GOOD)
+						if _end_closing_lbl != null:
+							_end_closing_lbl.text = "升起的烽火穿过海雾，远方的船鸣为你而响。"
+						_btn_sandbox.visible = true
+					"RaftVoyageVictory":
+						_end_title.text = "破浪远航 · 自由之海"
+						_end_title.add_theme_color_override("font_color", UITheme.INK_GOLD)
+						if _end_closing_lbl != null:
+							_end_closing_lbl.text = "木筏越过珊瑚外海，地平线上还有新的岛屿与星光。"
+						_btn_sandbox.visible = true
+					"RadioRescueVictory":
+						_end_title.text = "海风回响 · 久别重逢" if (sim.cozy_mode or sim.story_chapter >= 5 or sim.is_chapter_unlocked(5)) else "灯塔呼救 · 完美真结局"
+						_end_title.add_theme_color_override("font_color", UITheme.INK_SEA)
+						if _end_closing_lbl != null:
+							_end_closing_lbl.text = "海风终于把这封跨越二十年的信送到了。"
+						_btn_sandbox.visible = true
+					"HarborLordVictory":
+						_end_title.text = "渔港盛世 · 群岛港主"
+						_end_title.add_theme_color_override("font_color", UITheme.INK_GOLD)
+						if _end_closing_lbl != null:
+							_end_closing_lbl.text = "四岛据点尽归麾下，你的渔港成为整片群岛最温暖的明灯。"
+						_btn_sandbox.visible = true
+					_:
+						_end_title.text = "生存终止 · %s" % sim.death_reason
+						_end_title.add_theme_color_override("font_color", UITheme.INK_WARN)
+						if _end_closing_lbl != null:
+							_end_closing_lbl.text = "潮汐暂歇于此，但你的漂流日记已留给下一段旅程。"
+						_btn_sandbox.visible = false
 			var pros_e: Dictionary = sim.get_harbor_prosperity()
-			_end_stats.text = "[center]%s   ·   繁荣 [b]%s[/b]   ·   声望 [b]%d[/b]   ·   图鉴 [b]%d/%d[/b]   ·   结局 [b]%d/4[/b][/center]" % [
-				CalendarFestivalSystem.format_date_compact(sim.day), String(pros_e["title"]), sim.reputation,
-				sim.seafood_caught.size(), ItemDatabase.SEAFOOD_CODEX_IDS.size(), ecnt
+			var halls_e: int = HarborRestorationSystem.get_completed_count(sim)
+			_end_stats.text = "[center]%s  ·  繁荣 [b]%s[/b]  ·  殿堂 [b]%d/6[/b]  ·  图鉴 [b]%d/%d[/b]  ·  结局 [b]%d/5[/b][/center]" % [
+				CalendarFestivalSystem.format_date_compact(sim.day), String(pros_e["title"]), halls_e,
+				sim.get_codex_count(), ItemDatabase.SEAFOOD_CODEX_IDS.size(), ecnt
 			]
 			_populate_ending_badges(_end_badges_box, unlocked, true)
 	else:
 		_end_modal.visible = false
 		_last_end_render_key = ""
+

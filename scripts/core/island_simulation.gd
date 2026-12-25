@@ -87,6 +87,16 @@ var reputation: int = 0
 var life_values: Dictionary = {"righteous": 0, "tycoon": 0, "warmth": 0}
 var last_festival_day: int = 0
 
+# v5.0 M2-M4 Floating Base, Deep Vortexes, Romance/Wedding, Harbor Restoration, 12 Dramas & Decade Album
+var vortex_spots: Array = []
+var romance_state: Dictionary = {}
+var restoration_state: Dictionary = {}
+var shrine_prayer: String = "none"
+var drama_seen: Array = []
+var active_drama: Dictionary = {}
+var album_entries: Array = []
+var life_ending_id: String = ""
+
 var in_raft: bool = false
 var raft_id: int = -1
 var cabin_rooms: Dictionary = {}
@@ -246,6 +256,14 @@ func init_new_game() -> void:
 	reputation = 0
 	life_values = {"righteous": 0, "tycoon": 0, "warmth": 0}
 	last_festival_day = 0
+	vortex_spots = FloatingBaseSystem.build_initial_vortexes()
+	romance_state = RomanceFamilySystem.build_initial_state()
+	restoration_state = HarborRestorationSystem.build_initial_state()
+	shrine_prayer = "none"
+	drama_seen = []
+	active_drama = {}
+	album_entries = []
+	life_ending_id = ""
 	_init_villagers()
 	in_raft = false
 	raft_id = -1
@@ -1225,6 +1243,10 @@ func get_sell_price(item_id: String) -> int:
 	var mult: float = CalendarFestivalSystem.get_season_price_mult(item_id, day)
 	if item_id in market_hot_items:
 		mult *= 1.5
+	if bool(def.get("seafood", false)) or item_id == "SeafoodGiftBox":
+		if HarborRestorationSystem.is_hall_complete(self, "seafood_market_hall"):
+			mult *= 1.25
+		mult *= (1.0 + FloatingBaseSystem.get_floating_sell_bonus(self))
 	return int(round(float(base) * mult))
 
 
@@ -1249,6 +1271,7 @@ func sell_item(item_id: String, qty: int = 1) -> Dictionary:
 func sell_all_raw_seafood() -> Dictionary:
 	const PROTECTED_AUCTION_KINGS: Array = [
 		"GoldenDragonLobster", "WildYellowCroaker", "KingCrab", "GiantOyster", "RedGrouper",
+		"BluefinTuna", "GiantAbalone", "SnowCrab", "CoralTrout", "GiantGeoduck", "SeaCucumber",
 	]
 	var total_earn: int = 0
 	var total_cnt: int = 0
@@ -1299,9 +1322,19 @@ func buy_merchant_offer(offer_id: String) -> Dictionary:
 		if boat_tier >= target_t:
 			set_toast("船只等级已达到或超过 Lv.%d" % target_t, true)
 			return {"ok": false, "msg": "已拥有更高级渔船"}
-		if target_t == 3 and boat_tier < 2:
-			set_toast("请先升级至 Lv.2 双帆渔船！", true)
-			return {"ok": false, "msg": "需先升级 Lv.2"}
+		if target_t > boat_tier + 1:
+			var prev_name: String = String(FloatingBaseSystem.get_boat_info(target_t - 1).get("name", "上一级渔船"))
+			set_toast("请先升级至「%s」！" % prev_name, true)
+			return {"ok": false, "msg": "需先升级 Lv.%d" % (target_t - 1)}
+		var req_hall: String = String(offer.get("req_hall", ""))
+		if not req_hall.is_empty() and not HarborRestorationSystem.is_hall_complete(self, req_hall):
+			var hname: String = String(HarborRestorationSystem.get_hall_def(req_hall).get("name", req_hall))
+			set_toast("需先在复兴殿堂 [K] 修复「%s」方可建造！" % hname, true)
+			return {"ok": false, "msg": "需先复兴「%s」" % hname}
+		var req_hc: int = int(offer.get("req_halls_count", 0))
+		if req_hc > 0 and HarborRestorationSystem.get_completed_count(self) < req_hc:
+			set_toast("需先在复兴殿堂 [K] 修复至少 %d 座殿堂（当前 %d/6）！" % [req_hc, HarborRestorationSystem.get_completed_count(self)], true)
+			return {"ok": false, "msg": "需先复兴 %d 座殿堂" % req_hc}
 	var cost: int = int(offer.get("cost", 0))
 	if gold < cost:
 		var msg_g: String = "金币不足！需要 %d 金（当前 %d 金）" % [cost, gold]
@@ -1312,6 +1345,12 @@ func buy_merchant_offer(offer_id: String) -> Dictionary:
 		add_item(String(offer["item"]), 1)
 	elif kind == "boat":
 		boat_tier = int(offer["tier"])
+		if boat_tier >= 3:
+			unlock_album_entry("diesel_boat_launch")
+		if boat_tier >= 5 and not is_chapter_unlocked(15) and active_story.is_empty():
+			trigger_story_chapter(15)
+		elif boat_tier >= 3 and not is_chapter_unlocked(8) and active_story.is_empty():
+			trigger_story_chapter(8)
 	elif kind == "bundle":
 		for pair in offer.get("bundle", []):
 			add_item(String(pair[0]), int(pair[1]))
@@ -1383,7 +1422,7 @@ func is_on_wooden_pier(xz: Vector2) -> bool:
 		if String(b["type"]) == "WoodenPier":
 			if xz.distance_to(Vector2(float(b["x"]), float(b["z"]))) <= 2.65:
 				return true
-	return false
+	return FloatingBaseSystem.is_on_floating_deck(self, xz.x, xz.y)
 
 
 func _in_world_walk_bounds(xz: Vector2) -> bool:
@@ -1400,6 +1439,7 @@ func get_solid_obstacles(include_cat: bool = true) -> Array:
 		{"pos": TerrainData.LIGHTHOUSE_POS, "r": 1.65, "kind": "lighthouse"},
 		{"pos": TerrainData.TOTEM_POS, "r": 1.05, "kind": "totem"},
 		{"pos": Vector2(72.0, -0.5), "r": 2.7, "kind": "shipwreck"},
+		{"pos": HarborRestorationSystem.HARBOR_SHRINE_POS, "r": 1.65, "kind": "harbor_shrine"},
 	]
 	for n in nodes:
 		var kind: String = String(n["kind"])
@@ -1420,7 +1460,7 @@ func get_solid_obstacles(include_cat: bool = true) -> Array:
 			obs.append({"pos": Vector2(float(n["x"]), float(n["z"])), "r": nr, "kind": "node"})
 	for b in buildings:
 		var bt: String = String(b["type"])
-		if bt in ["WoodenPier", "FlowerArch", "Raft", "TideFishTrap"]:
+		if bt in ["WoodenPier", "FlowerArch", "Raft", "TideFishTrap", "FloatingDeck", "DriftNetWall", "AquacultureCage", "SeafoodFactory", "DesalinationTower", "LivestreamBooth"]:
 			continue
 		var def: Dictionary = ItemDatabase.get_building(bt)
 		var br: float = clampf(float(def.get("rad", 1.5)) * 0.58, 0.58, 1.45)
@@ -1477,7 +1517,7 @@ func move_player(raw_dir: Vector2, delta: float, sprinting: bool = false) -> Dic
 	var tang: Vector2 = Vector2(-gn.y, gn.x) if gn != Vector2.ZERO else Vector2.ZERO
 
 	if in_raft:
-		var base_sail: float = 16.5 if boat_tier >= 3 else (13.5 if boat_tier == 2 else 10.2)
+		var base_sail: float = FloatingBaseSystem.get_boat_speed(boat_tier)
 		var sail_spd: float = base_sail * (1.20 if has_buff("sail_bounty") else 1.0) * (1.25 if has_equip("SeaCharm") else 1.0) * (0.65 if weather == "Typhoon" else 1.0)
 		var step_r: float = sail_spd * delta
 		var max_sail_h: float = tide_height + 0.35
@@ -1637,8 +1677,20 @@ func count_building_type(btype: String) -> int:
 	return cnt
 
 
+func has_building(btype: String) -> bool:
+	return count_building_type(btype) > 0
+
+
+func get_codex_count() -> int:
+	var cnt: int = 0
+	for sid in ItemDatabase.SEAFOOD_CODEX_IDS:
+		if int(seafood_caught.get(String(sid), 0)) > 0:
+			cnt += 1
+	return cnt
+
+
 func get_fleet_power() -> int:
-	var pwr: int = 10 + (boat_tier - 1) * 12 + count_building_type("WatchTower") * 12 + count_building_type("CargoWarehouse") * 10 + count_building_type("ArchipelagoMonument") * 25 + (15 if barton_blessing else 0)
+	var pwr: int = 10 + FloatingBaseSystem.get_boat_power(boat_tier) + count_building_type("WatchTower") * 12 + count_building_type("CargoWarehouse") * 10 + count_building_type("ArchipelagoMonument") * 25 + (15 if barton_blessing else 0)
 	for c in ItemDatabase.CREW_ROSTER:
 		if bool(crew_members.get(String(c["id"]), false)):
 			pwr += int(c.get("power", 0))
@@ -1891,6 +1943,7 @@ func conquer_outpost(outpost_id: String) -> Dictionary:
 func generate_daily_tribute() -> Dictionary:
 	last_tribute_day = day
 	var add_g: int = mini(3, count_building_type("FishMarketStall")) * 25
+	add_g += mini(2, count_building_type("LivestreamBooth")) * 45
 	var add_items: Dictionary = {}
 	for c in ItemDatabase.CREW_ROSTER:
 		if bool(crew_members.get(String(c["id"]), false)):
@@ -1909,6 +1962,8 @@ func generate_daily_tribute() -> Dictionary:
 	var wh_cnt: int = mini(2, count_building_type("CargoWarehouse"))
 	if wh_cnt > 0 and add_g > 0:
 		add_g = int(round(float(add_g) * (1.0 + 0.35 * float(wh_cnt))))
+	if HarborRestorationSystem.is_hall_complete(self, "village_teahouse") and add_g > 0:
+		add_g *= 2
 	if bool(crew_members.get("carpenter_mu", false)):
 		for b in buildings:
 			b["dur"] = minf(float(b["max_dur"]), float(b["dur"]) + 25.0)
@@ -1968,7 +2023,10 @@ func can_place_building(btype: String, pos: Vector2) -> Dictionary:
 		return {"ok": false, "warn": flood_warn, "reason": "前方海雾封锁，请先在海图 [G] 开拓该海域！"}
 	if btype == "ArchipelagoMonument" and outposts.size() < 4:
 		return {"ok": false, "warn": flood_warn, "reason": "需先收复全部 4 座外岛据点（当前 %d/4）" % outposts.size()}
-	if def.get("intertidal", false):
+	if def.get("water_only", false):
+		if not FloatingBaseSystem.is_valid_shallow_sea(pos.x, pos.y):
+			return {"ok": false, "warn": false, "reason": "「%s」必须建造在近岸浅海水面(-2.15m ~ -0.04m)" % String(def["name"])}
+	elif def.get("intertidal", false):
 		if h < float(def["min_y"]) or h > float(def["max_y"]):
 			return {"ok": false, "warn": flood_warn, "reason": "「%s」必须放置在浅海潮间带(%.2fm ~ %.2fm)" % [String(def["name"]), float(def["min_y"]), float(def["max_y"])]}
 	elif def.get("highland", false):
@@ -2010,11 +2068,23 @@ func try_place_building(btype: String, pos: Vector2) -> Dictionary:
 		"water": 0.0,
 		"fish": 0,
 		"cd_until": 0.0,
+		"net_stock": 0,
+		"net_prog": 0.0,
+		"cage_item": "",
+		"cage_prog": 0.0,
+		"proc_ready": 0,
+		"proc_prog": 0.0,
 	}
 	_next_id += 1
 	buildings.append(b)
 	stats["built"] = int(stats["built"]) + 1
-	if btype == "Campfire":
+	if FloatingBaseSystem.is_floating_building(btype):
+		unlock_album_entry("floating_base_born")
+		if FloatingBaseSystem.count_floating_buildings(self) == 1 and not is_chapter_unlocked(6) and active_story.is_empty():
+			trigger_story_chapter(6)
+		elif btype == "LivestreamBooth" and not is_chapter_unlocked(7) and active_story.is_empty():
+			trigger_story_chapter(7)
+	elif btype == "Campfire":
 		unlock_handbook("build_campfire")
 		if cozy_mode and not is_chapter_unlocked(2) and is_chapter_unlocked(1):
 			trigger_story_chapter(2)
@@ -2224,6 +2294,23 @@ func get_nearest_prompt() -> Dictionary:
 					"icon": "patrol_sloop",
 					"label": "[E] 领取舰队远征战利品！" if exp_rdy else "[E] 护港巡逻艇（舰队派遣）",
 				}
+		var best_vx: Dictionary = {}
+		var best_vx_d: float = 6.8
+		for vx in vortex_spots:
+			var dvx: float = player_pos.distance_to(Vector2(float(vx["x"]), float(vx["z"])))
+			if dvx < best_vx_d:
+				best_vx_d = dvx
+				var req_b: int = int(vx.get("req_boat", 3))
+				var rdy_vx: bool = bool(vx.get("ready", true))
+				best_vx = {
+					"kind": "deep_vortex", "id": -1, "vortex_id": String(vx["id"]),
+					"wx": float(vx["x"]), "wz": float(vx["z"]), "wy": tide_height + 1.5,
+					"short": ("需Lv.%d船" % req_b) if boat_tier < req_b else ("深海打捞!" if rdy_vx else "寒流蓄能中"),
+					"icon": "deep_vortex",
+					"label": ("[E] 「%s」需 Lv.%d 渔船方可下网" % [String(vx["name"]), req_b]) if boat_tier < req_b else (("[E] 深潜涡流打捞 · %s" % String(vx["name"])) if rdy_vx else "[E] %s（寒流蓄能中）" % String(vx["name"])),
+				}
+		if not best_vx.is_empty():
+			return best_vx
 		var best_fg: Dictionary = {}
 		var best_fg_d: float = 5.8
 		for fg in fishing_spots:
@@ -2262,6 +2349,19 @@ func get_nearest_prompt() -> Dictionary:
 
 	var best: Dictionary = {}
 	var best_d: float = INTERACT_RANGE
+
+	# v5.0 Old Harbor Sea Shrine (6 Restoration Halls [K])
+	var dist_sh: float = player_pos.distance_to(HarborRestorationSystem.HARBOR_SHRINE_POS)
+	if dist_sh <= 4.5 and dist_sh - 1.1 < best_d:
+		best_d = maxf(0.15, dist_sh - 1.1)
+		var done_h: int = HarborRestorationSystem.get_completed_count(self)
+		best = {
+			"kind": "harbor_shrine", "id": -1,
+			"wx": HarborRestorationSystem.HARBOR_SHRINE_POS.x, "wz": HarborRestorationSystem.HARBOR_SHRINE_POS.y,
+			"wy": TerrainData.sample_height(HarborRestorationSystem.HARBOR_SHRINE_POS.x, HarborRestorationSystem.HARBOR_SHRINE_POS.y) + 2.5,
+			"short": "复兴殿堂 %d/6" % done_h, "icon": "harbor_shrine",
+			"label": "[E] 老渔港海神祠 · 六大复兴殿堂 (%d/6) [K]" % done_h,
+		}
 
 	# Merchant Ship「海鸥号」anchored at SE Harbor Cove
 	var dist_m: float = player_pos.distance_to(TerrainData.MERCHANT_POS)
@@ -2779,6 +2879,24 @@ func get_objective_target() -> Dictionary:
 
 func _get_building_short_label(b: Dictionary) -> String:
 	var btype: String = b["type"]
+	if btype == "FloatingDeck":
+		return "海上浮台"
+	if btype == "DriftNetWall":
+		var ns: int = int(b.get("net_stock", 0))
+		return "收网 x%d" % ns if ns > 0 else "拦网 %d%%" % int(round(float(b.get("net_prog", 0.0)) * 100.0))
+	if btype == "AquacultureCage":
+		var cp: float = float(b.get("cage_prog", 0.0))
+		if cp >= 1.0:
+			return "满笼起网!"
+		return "养殖 %d%%" % int(round(cp * 100.0)) if not String(b.get("cage_item", "")).is_empty() else "放苗养殖"
+	if btype == "SeafoodFactory":
+		var pr: int = int(b.get("proc_ready", 0))
+		return "领礼盒 x%d" % pr if pr > 0 else "加工礼盒"
+	if btype == "DesalinationTower":
+		var dw: int = int(floor(float(b.get("water", 0.0))))
+		return "接淡水 x%d" % dw if dw > 0 else "淡化 %d%%" % int(round(float(b.get("water", 0.0)) * 100.0))
+	if btype == "LivestreamBooth":
+		return "开播带货!" if total_hours >= float(b.get("cd_until", 0.0)) else "直播亭+20%"
 	if btype == "Raft":
 		return "登筏出海"
 	if btype == "Hammock":
@@ -2852,6 +2970,25 @@ func _get_building_short_label(b: Dictionary) -> String:
 
 func _get_building_action_label(b: Dictionary) -> String:
 	var btype: String = b["type"]
+	if btype == "FloatingDeck":
+		return "[E] 巡视海上浮台（水上浮城基石）"
+	if btype == "DriftNetWall":
+		var ns_a: int = int(b.get("net_stock", 0))
+		return "[E] 收获漂流网墙物资 ×%d！" % ns_a if ns_a > 0 else "[E] 查看漂流网墙拦货进度 (%d%%)" % int(round(float(b.get("net_prog", 0.0)) * 100.0))
+	if btype == "AquacultureCage":
+		var cp_a: float = float(b.get("cage_prog", 0.0))
+		if cp_a >= 1.0:
+			return "[E] 深海网箱满笼起网（丰收 ×3）！"
+		var ci_a: String = String(b.get("cage_item", ""))
+		return "[E] 查看网箱养殖「%s」(%d%%)" % [String(ItemDatabase.get_item(ci_a).get("name", ci_a)), int(round(cp_a * 100.0))] if not ci_a.is_empty() else "[E] 投放生海鲜入深海网箱放苗繁殖"
+	if btype == "SeafoodFactory":
+		var pr_a: int = int(b.get("proc_ready", 0))
+		return "[E] 领取豪华海味礼盒 ×%d（售125金）" % pr_a if pr_a > 0 else "[E] 精装 2 份生海产为「豪华海味礼盒」"
+	if btype == "DesalinationTower":
+		var dw_a: int = int(floor(float(b.get("water", 0.0))))
+		return "[E] 接取光伏淡化塔淡水瓶 ×%d" % dw_a if dw_a > 0 else "[E] 查看光伏淡化塔（网箱+25%提速）"
+	if btype == "LivestreamBooth":
+		return "[E] 开启海景直播带货（领打赏金 + 全海产+20%）" if total_hours >= float(b.get("cd_until", 0.0)) else "[E] 海景直播亭（全海产售价+20%生效中）"
 	if btype == "Raft":
 		return "[E] 登筏出海"
 	if btype == "Hammock":
@@ -2961,6 +3098,11 @@ func execute_interact(prompt: Dictionary = {}) -> Dictionary:
 			return dig_buried_treasure()
 		"fishing_spot":
 			return fish_offshore_spot(int(target["id"]))
+		"deep_vortex":
+			return dive_vortex(String(target.get("vortex_id", "")))
+		"harbor_shrine":
+			pending_ui_action = "open_restoration"
+			return {"ok": true, "ui": "open_restoration", "msg": "打开老渔港六大复兴殿堂"}
 		"merchant":
 			return interact_merchant()
 		"patrol_boat":
@@ -3657,6 +3799,8 @@ func interact_building(bid: int) -> Dictionary:
 			var btype: String = b["type"]
 			var bx: float = float(b["x"])
 			var bz: float = float(b["z"])
+			if FloatingBaseSystem.is_floating_building(btype):
+				return FloatingBaseSystem.interact_floating_building(self, b)
 			if btype == "WaterStill" and float(b["water"]) >= 1.0:
 				var q: int = int(floor(float(b["water"])))
 				b["water"] = float(b["water"]) - float(q)
@@ -4219,6 +4363,11 @@ func _tick_vitals_and_buildings(game_hrs: float, scaled_dt: float) -> void:
 
 	if day > last_tribute_day:
 		generate_daily_tribute()
+		RomanceFamilySystem.on_new_day_spouse_routine(self)
+		check_story_milestones()
+
+	FloatingBaseSystem.tick_floating_buildings(self, game_hrs)
+	FloatingBaseSystem.refresh_vortexes(self)
 
 	# M3: Patrol sloop orbit & fleet expedition completion check
 	patrol_angle = fmod(patrol_angle + scaled_dt * 0.14, TAU)
@@ -4746,6 +4895,12 @@ func interact_villager(vid: String) -> Dictionary:
 	return {"ok": true, "ui": "open_villager", "villager_id": vid, "msg": "与 %s 对话" % String(vdef["name"])}
 
 
+func _villager_heart_gain(base_pts: int) -> int:
+	if HarborRestorationSystem.is_hall_complete(self, "village_teahouse"):
+		return int(ceil(float(base_pts) * 1.30))
+	return base_pts
+
+
 func talk_villager(vid: String) -> Dictionary:
 	var vdef: Dictionary = VillagerDatabase.get_villager(vid)
 	if vdef.is_empty() or not villagers.has(vid):
@@ -4755,10 +4910,11 @@ func talk_villager(vid: String) -> Dictionary:
 	var gline: String = String(greets[(day + int(vs.get("pts", 0))) % greets.size()])
 	var bonus_pts: int = 0
 	var already: bool = int(vs.get("last_talk_day", 0)) >= day
+	var max_pts: int = VillagerDatabase.MAX_HEARTS * VillagerDatabase.HEART_PTS_PER_HEART
 	if not already:
 		vs["last_talk_day"] = day
-		bonus_pts = 8
-		vs["pts"] = mini(100, int(vs.get("pts", 0)) + bonus_pts)
+		bonus_pts = _villager_heart_gain(8)
+		vs["pts"] = mini(max_pts, int(vs.get("pts", 0)) + bonus_pts)
 		vitals["san"] = clampf(float(vitals["san"]) + 5.0, 0.0, 100.0)
 	var loved: Array = vdef.get("loved", [])
 	var disc: Array = vs.get("discovered_loved", [])
@@ -4817,7 +4973,9 @@ func gift_villager(vid: String, item_id: String) -> Dictionary:
 		pts_add = 12
 		tier_s = "liked"
 		reply = "噢，是「%s」！我很喜欢，谢谢强哥！" % iname
-	vs["pts"] = mini(100, int(vs.get("pts", 0)) + pts_add)
+	pts_add = _villager_heart_gain(pts_add)
+	var max_pts: int = VillagerDatabase.MAX_HEARTS * VillagerDatabase.HEART_PTS_PER_HEART
+	vs["pts"] = mini(max_pts, int(vs.get("pts", 0)) + pts_add)
 	vitals["san"] = clampf(float(vitals["san"]) + (12.0 if tier_s == "loved" else 6.0), 0.0, 100.0)
 	var ev_msgs: Array = _check_villager_heart_events(vid)
 	emit_fx("heart", float(vs["x"]), float(vs["z"]), "+%d♥" % pts_add, pts_add, "victory" if tier_s == "loved" else "chime")
@@ -4848,7 +5006,9 @@ func complete_villager_quest(vid: String) -> Dictionary:
 		return {"ok": false, "msg": "缺少 %s ×%d" % [rname, req_qty]}
 	remove_item(req_id, req_qty)
 	vs["quest_done"] = true
-	vs["pts"] = mini(100, int(vs.get("pts", 0)) + 30)
+	var pts_q: int = _villager_heart_gain(30)
+	var max_pts: int = VillagerDatabase.MAX_HEARTS * VillagerDatabase.HEART_PTS_PER_HEART
+	vs["pts"] = mini(max_pts, int(vs.get("pts", 0)) + pts_q)
 	var rg: int = int(q.get("reward_gold", 50))
 	gold += rg
 	var ri: String = String(q.get("reward_item", ""))
@@ -4858,9 +5018,9 @@ func complete_villager_quest(vid: String) -> Dictionary:
 	vitals["san"] = clampf(float(vitals["san"]) + 15.0, 0.0, 100.0)
 	var ev_msgs: Array = _check_villager_heart_events(vid)
 	emit_fx("discover", float(vs["x"]), float(vs["z"]), "", 0, "victory")
-	var msg: String = "完成 %s 的心愿「%s」：+%d金，好感 +30！" % [String(vdef["name"]), String(q["title"]), rg]
+	var msg: String = "完成 %s 的心愿「%s」：+%d金，好感 +%d！" % [String(vdef["name"]), String(q["title"]), rg, pts_q]
 	log_event(msg, false, true)
-	return {"ok": true, "gold": rg, "pts_added": 30, "hearts": get_villager_heart_count(vid), "events": ev_msgs, "msg": msg}
+	return {"ok": true, "gold": rg, "pts_added": pts_q, "hearts": get_villager_heart_count(vid), "events": ev_msgs, "msg": msg}
 
 
 func _check_villager_heart_events(vid: String) -> Array:
@@ -4900,6 +5060,8 @@ func _check_villager_heart_events(vid: String) -> Array:
 			biome_banner_timer = 5.0
 			log_event(title_s, false, true)
 			out.append({"hearts": need_h, "title": String(ev["title"]), "text": String(ev["text"]), "unlock_sector": u_sec})
+	if hearts >= 6 and RomanceFamilySystem.is_romanceable(vid) and not is_chapter_unlocked(9) and active_story.is_empty():
+		trigger_story_chapter(9)
 	return out
 
 
@@ -4908,7 +5070,10 @@ func _check_villager_heart_events(vid: String) -> Array:
 # ==============================================================================
 
 func interact_tidal_pit(pit_id: int) -> Dictionary:
-	return PitForageSystem.pump_or_clear_pit(self, pit_id)
+	var res: Dictionary = PitForageSystem.pump_or_clear_pit(self, pit_id)
+	if bool(res.get("finished", false)):
+		unlock_album_entry("first_pit_jackpot")
+	return res
 
 
 func has_auctionable_treasure() -> bool:
@@ -4925,8 +5090,10 @@ func auction_tactic(move_id: String) -> Dictionary:
 
 func accept_dock_auction() -> Dictionary:
 	var res: Dictionary = PitForageSystem.accept_auction(self)
-	if bool(res.get("ok", false)) and auctions_won == 1 and not is_chapter_unlocked(2):
-		trigger_story_chapter(2)
+	if bool(res.get("ok", false)):
+		unlock_album_entry("first_auction_win")
+		if auctions_won == 1 and not is_chapter_unlocked(2):
+			trigger_story_chapter(2)
 	return res
 
 
@@ -4951,15 +5118,183 @@ func claim_today_festival() -> Dictionary:
 		return {"ok": false, "msg": "今日节庆活动已参与"}
 	last_festival_day = day
 	var rg: int = int(fest.get("reward_gold", 80))
-	var hb: int = int(fest.get("heart_bonus", 6))
+	var hb: int = _villager_heart_gain(int(fest.get("heart_bonus", 6)))
+	var max_pts: int = VillagerDatabase.MAX_HEARTS * VillagerDatabase.HEART_PTS_PER_HEART
 	gold += rg
 	reputation += 10
 	life_values["warmth"] = int(life_values.get("warmth", 0)) + 8
 	for vid in villagers.keys():
-		villagers[vid]["pts"] = mini(100, int(villagers[vid].get("pts", 0)) + hb)
+		villagers[vid]["pts"] = mini(max_pts, int(villagers[vid].get("pts", 0)) + hb)
 	vitals["san"] = 100.0
 	emit_fx("discover", player_pos.x, player_pos.y, "", 0, "victory")
 	var msg: String = "欢度「%s」！全村欢庆 +%d金、全岛民好感 +%d、声望 +10！" % [String(fest["name"]), rg, hb]
 	log_event(msg, false, true)
 	return {"ok": true, "festival": fest, "gold": rg, "heart_bonus": hb, "msg": msg}
+
+
+# ==============================================================================
+# v5.0 M2-M4 Modular Delegators (Romance, Harbor Restoration, Vortex, Dramas, Album, 5 Endings)
+# ==============================================================================
+
+func give_brooch(vid: String) -> Dictionary:
+	return RomanceFamilySystem.give_pearl_brooch(self, vid)
+
+
+func propose_villager(vid: String) -> Dictionary:
+	return RomanceFamilySystem.propose_marriage(self, vid)
+
+
+func hold_wedding(force_now: bool = false) -> Dictionary:
+	var res: Dictionary = RomanceFamilySystem.hold_wedding(self, force_now)
+	if bool(res.get("ok", false)) and not is_chapter_unlocked(10) and active_story.is_empty():
+		trigger_story_chapter(10)
+	return res
+
+
+func contribute_hall_slot(hall_id: String, slot_idx: int) -> Dictionary:
+	var res: Dictionary = HarborRestorationSystem.contribute_slot(self, hall_id, slot_idx)
+	if bool(res.get("hall_completed", false)):
+		var cnt: int = int(res.get("completed_count", 0))
+		if cnt >= 6 and not is_chapter_unlocked(20) and active_story.is_empty():
+			trigger_story_chapter(20)
+		elif hall_id == "tide_sea_shrine" and not is_chapter_unlocked(14) and active_story.is_empty():
+			trigger_story_chapter(14)
+		elif hall_id == "village_teahouse" and not is_chapter_unlocked(16) and active_story.is_empty():
+			trigger_story_chapter(16)
+		elif cnt == 1 and not is_chapter_unlocked(11) and active_story.is_empty():
+			trigger_story_chapter(11)
+	return res
+
+
+func set_shrine_prayer(mode: String) -> Dictionary:
+	return HarborRestorationSystem.set_shrine_prayer(self, mode)
+
+
+func dive_vortex(vortex_id: String) -> Dictionary:
+	var res: Dictionary = FloatingBaseSystem.dive_vortex(self, vortex_id)
+	if bool(res.get("ok", false)):
+		unlock_album_entry("vortex_conqueror")
+		if not is_chapter_unlocked(17) and active_story.is_empty():
+			trigger_story_chapter(17)
+	return res
+
+
+func unlock_album_entry(entry_id: String) -> bool:
+	if entry_id.is_empty() or entry_id in album_entries:
+		return false
+	album_entries.append(entry_id)
+	return true
+
+
+func trigger_drama_event(drama_id: String = "") -> Dictionary:
+	var ev: Dictionary = {}
+	if not drama_id.is_empty():
+		ev = StoryManager.get_drama_event(drama_id)
+	else:
+		for cand in StoryManager.DRAMA_EVENTS:
+			if not (String(cand["id"]) in drama_seen):
+				ev = cand
+				break
+		if ev.is_empty() and StoryManager.DRAMA_EVENTS.size() > 0:
+			ev = StoryManager.DRAMA_EVENTS[day % StoryManager.DRAMA_EVENTS.size()]
+	if ev.is_empty():
+		return {"ok": false, "msg": "未找到短剧事件"}
+	active_drama = ev.duplicate(true)
+	pending_ui_action = "open_drama"
+	emit_fx("page", player_pos.x, player_pos.y, "", 0, "page")
+	return {"ok": true, "drama": active_drama}
+
+
+func resolve_drama_choice(choice_idx: int = 0) -> Dictionary:
+	if active_drama.is_empty():
+		return {"ok": false, "msg": "当前无进行中的短剧事件"}
+	var ev: Dictionary = active_drama
+	var ev_id: String = String(ev.get("id", ""))
+	var choices: Array = ev.get("choices", [])
+	var picked: Dictionary = choices[clampi(choice_idx, 0, maxi(0, choices.size() - 1))] if not choices.is_empty() else {}
+	var rg: int = int(picked.get("gold", 0))
+	var rr: int = int(picked.get("rep", 0))
+	var vkey: String = String(picked.get("value_key", ""))
+	var vpts: int = int(picked.get("value_pts", 0))
+	var gi: String = String(picked.get("gift_item", ""))
+	var gq: int = int(picked.get("gift_amt", 0))
+	var reply: String = String(picked.get("reply", "海风见证了强哥的精彩一幕！"))
+	if not (ev_id in drama_seen):
+		drama_seen.append(ev_id)
+	if rg > 0:
+		gold += rg
+	if rr > 0:
+		reputation += rr
+	if not vkey.is_empty() and vpts != 0:
+		life_values[vkey] = int(life_values.get(vkey, 0)) + vpts
+	if not gi.is_empty() and gq > 0:
+		add_item(gi, gq)
+	vitals["san"] = clampf(float(vitals["san"]) + 14.0, 0.0, 100.0)
+	story_log.push_front({"kind": "drama", "title": String(ev.get("title", "")), "text": reply})
+	emit_fx("discover", player_pos.x, player_pos.y, gi, gq, "chime")
+	log_event(reply, false, true)
+	active_drama = {}
+	return {"ok": true, "drama_id": ev_id, "gold": rg, "rep": rr, "reply": reply}
+
+
+func evaluate_life_ending() -> String:
+	return StoryManager.evaluate_life_ending(self)
+
+
+func trigger_decade_ending(force_ending_id: String = "") -> Dictionary:
+	var halls_done: int = HarborRestorationSystem.get_completed_count(self)
+	if force_ending_id.is_empty() and halls_done < 6 and CalendarFestivalSystem.get_year(day) < 4:
+		var msg_lk: String = "需先复兴全部 6 座老渔港殿堂（当前 %d/6）或推进至第 4 年，即可开启《十年灯火大典》终章！" % halls_done
+		set_toast(msg_lk, true)
+		return {"ok": false, "msg": msg_lk}
+	var eid: String = force_ending_id if (not force_ending_id.is_empty() and StoryManager.LIFE_ENDINGS.has(force_ending_id)) else evaluate_life_ending()
+	life_ending_id = eid
+	end_state = eid
+	unlock_album_entry("decade_gala_finale")
+	var edef: Dictionary = StoryManager.get_ending_def(eid)
+	biome_banner_text = String(edef.get("title", "终章 · 十年灯火总舵主"))
+	biome_banner_sub = String(edef.get("subtitle", ""))
+	biome_banner_timer = 6.0
+	vitals["san"] = 100.0
+	emit_fx("discover", player_pos.x, player_pos.y, "", 0, "victory")
+	log_event("★ 达成人生终章「%s」！%s" % [String(edef["title"]), String(edef["quote"])], false, true)
+	return {"ok": true, "ending": eid, "title": String(edef["title"]), "msg": String(edef["title"])}
+
+
+func check_story_milestones() -> void:
+	if not active_story.is_empty() or end_state != "Playing":
+		return
+	var yr: int = CalendarFestivalSystem.get_year(day)
+	var season_id: String = CalendarFestivalSystem.get_season_id(day)
+	var fl_cnt: int = FloatingBaseSystem.count_floating_buildings(self)
+	var halls: int = HarborRestorationSystem.get_completed_count(self)
+	if fl_cnt >= 1 and not is_chapter_unlocked(6):
+		trigger_story_chapter(6)
+	elif FloatingBaseSystem.has_livestream_booth(self) and not is_chapter_unlocked(7):
+		trigger_story_chapter(7)
+	elif boat_tier >= 3 and not is_chapter_unlocked(8):
+		trigger_story_chapter(8)
+	elif not String(romance_state.get("spouse_id", "")).is_empty() and not is_chapter_unlocked(10):
+		trigger_story_chapter(10)
+	elif halls >= 1 and not is_chapter_unlocked(11):
+		trigger_story_chapter(11)
+	elif (reputation >= 120 or yr >= 2) and is_chapter_unlocked(11) and not is_chapter_unlocked(12):
+		trigger_story_chapter(12)
+	elif (season_id == "Autumn" and yr >= 2 or day >= 85) and is_chapter_unlocked(12) and not is_chapter_unlocked(13):
+		trigger_story_chapter(13)
+	elif HarborRestorationSystem.is_hall_complete(self, "tide_sea_shrine") and not is_chapter_unlocked(14):
+		trigger_story_chapter(14)
+	elif boat_tier >= 5 and not is_chapter_unlocked(15):
+		trigger_story_chapter(15)
+	elif HarborRestorationSystem.is_hall_complete(self, "village_teahouse") and not is_chapter_unlocked(16):
+		trigger_story_chapter(16)
+	elif ("vortex_conqueror" in album_entries) and not is_chapter_unlocked(17):
+		trigger_story_chapter(17)
+	elif (reputation >= 220 or yr >= 3) and is_chapter_unlocked(16) and not is_chapter_unlocked(18):
+		trigger_story_chapter(18)
+	elif (yr >= 4 or halls >= 5) and is_chapter_unlocked(18) and not is_chapter_unlocked(19):
+		trigger_story_chapter(19)
+	elif halls >= 6 and not is_chapter_unlocked(20):
+		trigger_story_chapter(20)
+
 

@@ -6,30 +6,30 @@ const TRACK_META: Dictionary = {
 		"id": "sunlit_breeze",
 		"title": "晴日微风",
 		"sub": "Sunlit Breeze",
-		"path": "res://assets/audio/bgm_sunlit_breeze.wav",
+		"path": "res://assets/audio/bgm_sunlit_breeze.ogg",
 	},
 	"sailing_horizon": {
 		"id": "sailing_horizon",
 		"title": "蔚蓝远航",
 		"sub": "Sailing Horizon",
-		"path": "res://assets/audio/bgm_sailing_horizon.wav",
+		"path": "res://assets/audio/bgm_sailing_horizon.ogg",
 	},
 	"star_tide_night": {
 		"id": "star_tide_night",
 		"title": "荧光星潮",
 		"sub": "Star-Tide Nocturne",
-		"path": "res://assets/audio/bgm_star_tide_night.wav",
+		"path": "res://assets/audio/bgm_star_tide_night.ogg",
 	},
 	"reunion_ending": {
 		"id": "reunion_ending",
 		"title": "海风回响",
 		"sub": "Echoes of Reunion",
-		"path": "res://assets/audio/bgm_reunion_ending.wav",
+		"path": "res://assets/audio/bgm_reunion_ending.ogg",
 	},
 }
 
-const AMB_OCEAN_PATH: String = "res://assets/audio/amb_ocean_waves.wav"
-const AMB_RAIN_PATH: String = "res://assets/audio/amb_summer_rain.wav"
+const AMB_OCEAN_PATH: String = "res://assets/audio/amb_ocean_waves.ogg"
+const AMB_RAIN_PATH: String = "res://assets/audio/amb_summer_rain.ogg"
 
 var is_muted: bool = false
 var bgm_volume: float = 0.72
@@ -89,10 +89,10 @@ func _ready() -> void:
 	_streams["crit"] = _make_chord([587.33, 783.99, 987.77, 1174.66], 0.36, 0.34)
 	_streams["net_cast"] = _make_noise_burst(0.32, 0.26, 0.42)
 
-	# Preload looping stereo acoustic BGM tracks
+	# Preload looping stereo acoustic BGM tracks (OGG Vorbis)
 	for tid in TRACK_META.keys():
 		var path: String = String(TRACK_META[tid]["path"])
-		var st: AudioStream = _load_looping_wav(path)
+		var st: AudioStream = _load_looping_audio(path)
 		if st != null:
 			_bgm_streams[tid] = st
 
@@ -103,15 +103,15 @@ func _ready() -> void:
 	add_child(_bgm_a)
 	add_child(_bgm_b)
 
-	# Looping ocean wave bed (prefers synthesized stereo WAV, falls back to procedural mono bed)
+	# Looping ocean wave bed (prefers stereo OGG Vorbis, falls back to procedural mono bed)
 	_ambient_player = AudioStreamPlayer.new()
-	var ocean_st: AudioStream = _load_looping_wav(AMB_OCEAN_PATH)
+	var ocean_st: AudioStream = _load_looping_audio(AMB_OCEAN_PATH)
 	_ambient_player.stream = ocean_st if ocean_st != null else _make_ocean_bed()
 	add_child(_ambient_player)
 
 	# Looping soft summer rain bed
 	_rain_player = AudioStreamPlayer.new()
-	var rain_st: AudioStream = _load_looping_wav(AMB_RAIN_PATH)
+	var rain_st: AudioStream = _load_looping_audio(AMB_RAIN_PATH)
 	if rain_st != null:
 		_rain_player.stream = rain_st
 	add_child(_rain_player)
@@ -124,10 +124,14 @@ func _ready() -> void:
 			_rain_player.play()
 
 
-func _load_looping_wav(path: String) -> AudioStream:
+func _load_looping_audio(path: String) -> AudioStream:
 	if not ResourceLoader.exists(path):
 		return null
 	var res: Resource = ResourceLoader.load(path)
+	if res is AudioStreamOggVorbis:
+		var ogg: AudioStreamOggVorbis = res as AudioStreamOggVorbis
+		ogg.loop = true
+		return ogg
 	if res is AudioStreamWAV:
 		var wav: AudioStreamWAV = res as AudioStreamWAV
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -199,7 +203,7 @@ func get_volumes() -> Dictionary:
 func select_track_for_context(sim: IslandSimulation, is_title: bool = false) -> String:
 	if sim == null or is_title:
 		return "sunlit_breeze"
-	if sim.end_state in ["EscapedVictory", "RaftVoyageVictory", "RadioRescueVictory", "HarborLordVictory"]:
+	if sim.end_state in ["EscapedVictory", "RaftVoyageVictory", "RadioRescueVictory", "HarborLordVictory"] or sim.end_state.begins_with("Ending"):
 		return "reunion_ending"
 	if sim.is_night() or sim.hour >= 18.0 or sim.hour < 5.5:
 		return "star_tide_night"

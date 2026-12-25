@@ -21,7 +21,7 @@ static func serialize_sim(sim: IslandSimulation) -> Dictionary:
 	var dt: Dictionary = Time.get_datetime_dict_from_system()
 	var saved_at: String = "%02d-%02d %02d:%02d" % [int(dt.get("month", 1)), int(dt.get("day", 1)), int(dt.get("hour", 0)), int(dt.get("minute", 0))]
 	return {
-		"version": 14,
+		"version": 17,
 		"saved_at": saved_at,
 		"day": sim.day,
 		"hour": sim.hour,
@@ -69,6 +69,13 @@ static func serialize_sim(sim: IslandSimulation) -> Dictionary:
 		"reputation": sim.reputation,
 		"life_values": sim.life_values.duplicate(true),
 		"last_festival_day": sim.last_festival_day,
+		"vortex_spots": sim.vortex_spots.duplicate(true),
+		"romance_state": sim.romance_state.duplicate(true),
+		"restoration_state": sim.restoration_state.duplicate(true),
+		"shrine_prayer": sim.shrine_prayer,
+		"drama_seen": sim.drama_seen.duplicate(true),
+		"album_entries": sim.album_entries.duplicate(true),
+		"life_ending_id": sim.life_ending_id,
 		"player_pos": [sim.player_pos.x, sim.player_pos.y],
 		"facing_left": sim.facing_left,
 		"facing_dir": sim.facing_dir,
@@ -146,7 +153,7 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 	sim.memory_whisper_body = ""
 	sim.memory_whisper_timer = 0.0
 	sim.gold = int(data.get("gold", 30))
-	sim.boat_tier = clampi(int(data.get("boat_tier", 1)), 1, 3)
+	sim.boat_tier = clampi(int(data.get("boat_tier", 1)), 1, 6)
 	if data.has("unlocked_sectors") and typeof(data["unlocked_sectors"]) == TYPE_DICTIONARY:
 		sim.unlocked_sectors = data["unlocked_sectors"].duplicate(true)
 	else:
@@ -275,6 +282,48 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 				dst_v["event4_done"] = bool(src_v.get("event4_done", false))
 				dst_v["discovered_loved"] = src_v.get("discovered_loved", []).duplicate(true)
 	sim.active_story = {}
+	sim.active_drama = {}
+	sim.shrine_prayer = String(data.get("shrine_prayer", "none"))
+	sim.life_ending_id = String(data.get("life_ending_id", ""))
+	if data.has("vortex_spots") and typeof(data["vortex_spots"]) == TYPE_ARRAY and data["vortex_spots"].size() > 0:
+		sim.vortex_spots = []
+		for vx in data["vortex_spots"]:
+			sim.vortex_spots.append({
+				"id": String(vx["id"]),
+				"name": String(vx.get("name", "深海涡流")),
+				"x": float(vx["x"]),
+				"z": float(vx["z"]),
+				"req_boat": int(vx.get("req_boat", 3)),
+				"ready": bool(vx.get("ready", true)),
+				"respawn_h": float(vx.get("respawn_h", 0.0)),
+			})
+	else:
+		sim.vortex_spots = FloatingBaseSystem.build_initial_vortexes()
+	sim.romance_state = RomanceFamilySystem.build_initial_state()
+	if data.has("romance_state") and typeof(data["romance_state"]) == TYPE_DICTIONARY:
+		var src_rs: Dictionary = data["romance_state"]
+		sim.romance_state["dating_ids"] = src_rs.get("dating_ids", []).duplicate(true)
+		sim.romance_state["engaged_id"] = String(src_rs.get("engaged_id", ""))
+		sim.romance_state["spouse_id"] = String(src_rs.get("spouse_id", ""))
+		sim.romance_state["wedding_day"] = int(src_rs.get("wedding_day", 0))
+		sim.romance_state["last_spouse_day"] = int(src_rs.get("last_spouse_day", 0))
+	sim.restoration_state = HarborRestorationSystem.build_initial_state()
+	if data.has("restoration_state") and typeof(data["restoration_state"]) == TYPE_DICTIONARY:
+		for hk in sim.restoration_state.keys():
+			if data["restoration_state"].has(hk) and typeof(data["restoration_state"][hk]) == TYPE_ARRAY:
+				var src_arr: Array = data["restoration_state"][hk]
+				var dst_arr: Array = [false, false, false]
+				for si in range(mini(3, src_arr.size())):
+					dst_arr[si] = bool(src_arr[si])
+				sim.restoration_state[hk] = dst_arr
+	sim.drama_seen = []
+	if data.has("drama_seen") and typeof(data["drama_seen"]) == TYPE_ARRAY:
+		for ds in data["drama_seen"]:
+			sim.drama_seen.append(String(ds))
+	sim.album_entries = []
+	if data.has("album_entries") and typeof(data["album_entries"]) == TYPE_ARRAY:
+		for ae in data["album_entries"]:
+			sim.album_entries.append(String(ae))
 
 	var pp: Array = data.get("player_pos", [TerrainData.PLAYER_SPAWN.x, TerrainData.PLAYER_SPAWN.y])
 	if pp.size() >= 2:
@@ -341,12 +390,18 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 		sim.buildings.append({
 			"id": int(b["id"]), "type": String(b["type"]),
 			"x": float(b["x"]), "z": float(b["z"]), "y": float(b["y"]),
-			"dur": float(b["dur"]), "max_dur": float(b["max_dur"]),
+			"dur": float(b.get("dur", 100.0)), "max_dur": float(b.get("max_dur", float(b.get("dur", 150.0)))),
 			"is_lit": bool(b.get("is_lit", false)),
 			"fuel": float(b.get("fuel", 0.0)),
 			"water": float(b.get("water", 0.0)),
 			"fish": int(b.get("fish", 0)),
 			"cd_until": float(b.get("cd_until", 0.0)),
+			"net_stock": int(b.get("net_stock", 0)),
+			"net_prog": float(b.get("net_prog", 0.0)),
+			"cage_item": String(b.get("cage_item", "")),
+			"cage_prog": float(b.get("cage_prog", 0.0)),
+			"proc_ready": int(b.get("proc_ready", 0)),
+			"proc_prog": float(b.get("proc_prog", 0.0)),
 		})
 
 	sim.crabs.clear()

@@ -24,6 +24,8 @@ var _outpost_props: Dictionary = {}
 var _spout_props: Dictionary = {}
 var _villager_props: Dictionary = {}
 var _pit_props: Dictionary = {}
+var _vortex_props: Dictionary = {}
+var _shrine_prop: WorldPropNode
 var _hot_spring_prop: WorldPropNode
 var _board_prop: WorldPropNode
 var _treasure_prop: WorldPropNode
@@ -119,6 +121,12 @@ func _ready() -> void:
 	_hot_spring_prop.visible = sim.is_sector_unlocked("spring_isle")
 	_board_prop = _make_prop("village_board", {})
 	_board_prop.position = TerrainData.world_to_25d(16.8, TerrainData.sample_height(16.8, -14.8), -14.8)
+	_shrine_prop = _make_prop("harbor_shrine", {})
+	_shrine_prop.position = TerrainData.world_to_25d(
+		HarborRestorationSystem.HARBOR_SHRINE_POS.x,
+		TerrainData.sample_height(HarborRestorationSystem.HARBOR_SHRINE_POS.x, HarborRestorationSystem.HARBOR_SHRINE_POS.y),
+		HarborRestorationSystem.HARBOR_SHRINE_POS.y
+	)
 	_merchant_prop = _make_prop("merchant", {})
 	_merchant_prop.position = TerrainData.world_to_25d(TerrainData.MERCHANT_POS.x, sim.tide_height, TerrainData.MERCHANT_POS.y)
 	_patrol_prop = _make_prop("patrol_boat", {"flip": false})
@@ -421,6 +429,10 @@ func _connect_hud_signals() -> void:
 				hud.toggle_modal("fleet")
 			"open_sea_chart":
 				hud.toggle_modal("chart")
+			"open_build":
+				hud.toggle_modal("build")
+			"open_restoration":
+				hud.toggle_modal("restoration")
 			"open_auction":
 				var ar: Dictionary = sim.start_dock_auction()
 				_drain_fx_events()
@@ -455,6 +467,62 @@ func _connect_hud_signals() -> void:
 			audio_synth.play_sfx("warn")
 		if hud._handbook_modal != null and hud._handbook_modal.visible:
 			hud.refresh_handbook()
+	)
+	hud.hall_contribute_requested.connect(func(hall_id: String, slot_idx: int) -> void:
+		var cr: Dictionary = sim.contribute_hall_slot(hall_id, slot_idx)
+		_drain_fx_events()
+		if not bool(cr.get("ok", false)):
+			audio_synth.play_sfx("warn")
+		if hud._restoration_modal != null and hud._restoration_modal.visible:
+			hud.refresh_restoration_modal()
+	)
+	hud.shrine_prayer_requested.connect(func(mode: String) -> void:
+		var pr: Dictionary = sim.set_shrine_prayer(mode)
+		_drain_fx_events()
+		if not bool(pr.get("ok", false)):
+			audio_synth.play_sfx("warn")
+		if hud._restoration_modal != null and hud._restoration_modal.visible:
+			hud.refresh_restoration_modal()
+	)
+	hud.romance_brooch_requested.connect(func(vid: String) -> void:
+		var br: Dictionary = sim.give_brooch(vid)
+		_drain_fx_events()
+		if not bool(br.get("ok", false)):
+			audio_synth.play_sfx("warn")
+		if hud._villager_modal != null and hud._villager_modal.visible:
+			hud.show_villager_result(vid, String(br.get("msg", "")), [])
+	)
+	hud.romance_propose_requested.connect(func(vid: String) -> void:
+		var pr: Dictionary = sim.propose_villager(vid)
+		_drain_fx_events()
+		if not bool(pr.get("ok", false)):
+			audio_synth.play_sfx("warn")
+		if hud._villager_modal != null and hud._villager_modal.visible:
+			hud.show_villager_result(vid, String(pr.get("msg", "")), [])
+	)
+	hud.wedding_hold_requested.connect(func() -> void:
+		var wr: Dictionary = sim.hold_wedding(true)
+		_drain_fx_events()
+		if not bool(wr.get("ok", false)):
+			audio_synth.play_sfx("warn")
+		if hud._villager_modal != null and hud._villager_modal.visible:
+			hud.refresh_villager_modal(hud._v_current_id)
+	)
+	hud.decade_ending_requested.connect(func() -> void:
+		var er: Dictionary = sim.trigger_decade_ending()
+		_drain_fx_events()
+		if not bool(er.get("ok", false)):
+			audio_synth.play_sfx("warn")
+	)
+	hud.drama_trigger_requested.connect(func(drama_id: String) -> void:
+		var dr: Dictionary = sim.trigger_drama_event(drama_id)
+		_drain_fx_events()
+		if not bool(dr.get("ok", false)):
+			audio_synth.play_sfx("warn")
+	)
+	hud.drama_choice_selected.connect(func(choice_idx: int) -> void:
+		sim.resolve_drama_choice(choice_idx)
+		_drain_fx_events()
 	)
 	hud.save_slot_requested.connect(func(slot_id: int) -> void:
 		var sr: Dictionary = SaveManager.save_slot(sim, slot_id, hud.save_dir_override)
@@ -634,6 +702,8 @@ func _rebuild_entity_caches() -> void:
 		p.queue_free()
 	for p in _pit_props.values():
 		p.queue_free()
+	for p in _vortex_props.values():
+		p.queue_free()
 	_node_props.clear()
 	_drift_props.clear()
 	_building_props.clear()
@@ -647,6 +717,7 @@ func _rebuild_entity_caches() -> void:
 	_spout_props.clear()
 	_villager_props.clear()
 	_pit_props.clear()
+	_vortex_props.clear()
 	_sync_all_entities()
 
 
@@ -718,11 +789,11 @@ func _drain_fx_events() -> void:
 				hud.refresh_event_modal()
 			else:
 				hud.toggle_modal("event")
-		elif act == "open_story":
+		elif act == "open_story" or act == "open_drama":
 			if hud._story_modal.visible:
 				hud.refresh_story_modal()
 			else:
-				hud.toggle_modal("story")
+				hud.toggle_modal("drama" if act == "open_drama" else "story")
 		elif act == "open_merchant":
 			if hud._merchant_modal.visible:
 				hud.refresh_merchant()
@@ -748,6 +819,11 @@ func _drain_fx_events() -> void:
 				hud.refresh_auction_modal()
 			else:
 				hud.open_auction_modal()
+		elif act == "open_restoration":
+			if hud._restoration_modal != null and hud._restoration_modal.visible:
+				hud.refresh_restoration_modal()
+			else:
+				hud.toggle_modal("restoration")
 
 
 func _trigger_interact() -> void:
@@ -873,6 +949,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					if _key_debounced(KEY_N, 320):
 						hud.toggle_modal("villagers")
 						get_viewport().set_input_as_handled()
+				KEY_K:
+					if _key_debounced(KEY_K, 320):
+						hud.toggle_modal("restoration")
+						get_viewport().set_input_as_handled()
 				KEY_H, KEY_J:
 					if _key_debounced(KEY_H, 320):
 						hud.toggle_modal("handbook")
@@ -914,6 +994,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_N:
 				if _key_debounced(KEY_N, 320):
 					hud.toggle_modal("villagers")
+					get_viewport().set_input_as_handled()
+			KEY_K:
+				if _key_debounced(KEY_K, 320):
+					hud.toggle_modal("restoration")
 					get_viewport().set_input_as_handled()
 			KEY_V:
 				if _key_debounced(KEY_V, 420) and _sail_key_cd <= 0.0:
@@ -1036,6 +1120,8 @@ func _has_interactable_near(xz: Vector2) -> bool:
 		return true
 	if xz.distance_to(TerrainData.MERCHANT_POS) <= 5.5:
 		return true
+	if xz.distance_to(HarborRestorationSystem.HARBOR_SHRINE_POS) <= 3.8:
+		return true
 	if xz.distance_to(Vector2(16.8, -14.8)) <= 2.8:
 		return true
 	if sim.is_sector_unlocked("spring_isle") and xz.distance_to(TerrainData.HOT_SPRING_POS) <= 4.4:
@@ -1070,6 +1156,9 @@ func _has_interactable_near(xz: Vector2) -> bool:
 			return true
 	for fg in sim.fishing_spots:
 		if bool(fg.get("alive", true)) and xz.distance_to(Vector2(float(fg["x"]), float(fg["z"]))) <= 4.2:
+			return true
+	for vx in sim.vortex_spots:
+		if bool(vx.get("ready", true)) and xz.distance_to(Vector2(float(vx["x"]), float(vx["z"]))) <= 5.0:
 			return true
 	if not sim.cat_state.is_empty() and xz.distance_to(Vector2(float(sim.cat_state.get("x", 16.5)), float(sim.cat_state.get("z", -16.0)))) <= 2.6:
 		return true
@@ -1151,7 +1240,7 @@ func _process(delta: float) -> void:
 			_cam_shake = 0.0
 		if sim.end_state != _last_end_state:
 			_last_end_state = sim.end_state
-			if sim.end_state in ["EscapedVictory", "RaftVoyageVictory", "RadioRescueVictory", "HarborLordVictory"]:
+			if sim.end_state in ["EscapedVictory", "RaftVoyageVictory", "RadioRescueVictory", "HarborLordVictory"] or sim.end_state.begins_with("Ending"):
 				SaveManager.record_ending(sim.end_state, sim.day, hud.save_dir_override)
 
 	terrain_view.show_flood_ring = build_mode
@@ -1475,6 +1564,25 @@ func _sync_all_entities() -> void:
 		if not alive_fg.has(fg_id):
 			_fishing_props[fg_id].queue_free()
 			_fishing_props.erase(fg_id)
+
+	var alive_vx: Dictionary = {}
+	for vx in sim.vortex_spots:
+		var vid_vx: String = String(vx["id"])
+		alive_vx[vid_vx] = true
+		var vx_prop: WorldPropNode
+		if not _vortex_props.has(vid_vx):
+			vx_prop = _make_prop("deep_vortex", vx)
+			vx_prop.z_index = -1
+			_vortex_props[vid_vx] = vx_prop
+		else:
+			vx_prop = _vortex_props[vid_vx]
+			vx_prop.data = vx
+		vx_prop.visible = bool(vx.get("ready", true))
+		vx_prop.position = TerrainData.world_to_25d(float(vx["x"]), sim.tide_height - 0.06, float(vx["z"]))
+	for vid_vx in _vortex_props.keys():
+		if not alive_vx.has(vid_vx):
+			_vortex_props[vid_vx].queue_free()
+			_vortex_props.erase(vid_vx)
 
 	# Sync M2 recruited crew NPCs around camp & 4 outer island outpost flags
 	var alive_crew: Dictionary = {}

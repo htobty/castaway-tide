@@ -16,8 +16,8 @@ func _assert_true(cond: bool, name: String) -> void:
 func _initialize() -> void:
 	# 1. Database counts
 	_assert_true(
-		ItemDatabase.ITEMS.size() == 59 and ItemDatabase.RECIPES.size() == 20 and ItemDatabase.BUILDINGS.size() == 21,
-		"ItemDatabase contains 59 items, 20 recipes, 21 buildings"
+		ItemDatabase.ITEMS.size() == 71 and ItemDatabase.RECIPES.size() == 20 and ItemDatabase.BUILDINGS.size() == 27,
+		"ItemDatabase contains 71 items, 20 recipes, 27 buildings"
 	)
 
 	# 2. Tag crafting priority (Vine over NylonRope)
@@ -322,7 +322,9 @@ func _initialize() -> void:
 		sv_r["ok"] and ld_r["ok"] and s_dst.day == 5 and s_dst.in_raft and s_dst.raft_id == 42
 		and s_dst.has_equip("BrassCompass") and s_dst.count_item("CannedFood") >= 3
 		and bool(s_dst.cabin_rooms["deck"]["searched"]) and bool(sum_d["exists"])
-		and meta_d["unlocked_endings"].size() == 3,
+		and ("EscapedVictory" in meta_d["unlocked_endings"])
+		and ("RaftVoyageVictory" in meta_d["unlocked_endings"])
+		and ("RadioRescueVictory" in meta_d["unlocked_endings"]),
 		"SaveManager round-trip preserves full state and persists all 3 unlocked endings"
 	)
 
@@ -454,37 +456,29 @@ func _initialize() -> void:
 		"SaveManager v5 round-trip preserves cozy mode, story, echoes, cat affinity, and star tide"
 	)
 
-	# 43. All 6 synthesized stereo WAV BGM & ambient files exist, load as 44.1kHz stereo 16-bit, and are non-silent
-	var wav_paths: Array = [
-		"res://assets/audio/bgm_sunlit_breeze.wav",
-		"res://assets/audio/bgm_sailing_horizon.wav",
-		"res://assets/audio/bgm_star_tide_night.wav",
-		"res://assets/audio/bgm_reunion_ending.wav",
-		"res://assets/audio/amb_ocean_waves.wav",
-		"res://assets/audio/amb_summer_rain.wav",
+	# 43. All 6 compressed OGG Vorbis BGM & ambient files exist, load as AudioStreamOggVorbis, and have full duration
+	var ogg_paths: Array = [
+		"res://assets/audio/bgm_sunlit_breeze.ogg",
+		"res://assets/audio/bgm_sailing_horizon.ogg",
+		"res://assets/audio/bgm_star_tide_night.ogg",
+		"res://assets/audio/bgm_reunion_ending.ogg",
+		"res://assets/audio/amb_ocean_waves.ogg",
+		"res://assets/audio/amb_summer_rain.ogg",
 	]
-	var wavs_ok: bool = true
-	for wp in wav_paths:
-		if not ResourceLoader.exists(wp):
-			wavs_ok = false
+	var oggs_ok: bool = true
+	for op in ogg_paths:
+		if not ResourceLoader.exists(op):
+			oggs_ok = false
 			break
-		var wres: Resource = ResourceLoader.load(wp)
-		if not (wres is AudioStreamWAV):
-			wavs_ok = false
+		var ores: Resource = ResourceLoader.load(op)
+		if not (ores is AudioStreamOggVorbis):
+			oggs_ok = false
 			break
-		var w: AudioStreamWAV = wres as AudioStreamWAV
-		if w.mix_rate != 44100 or not w.stereo or w.format != AudioStreamWAV.FORMAT_16_BITS or w.data.size() < 44100 * 4 * 10:
-			wavs_ok = false
+		var o: AudioStreamOggVorbis = ores as AudioStreamOggVorbis
+		if o.get_length() < 10.0:
+			oggs_ok = false
 			break
-		var nonzero: int = 0
-		var step: int = maxi(4, int(w.data.size() / 200))
-		for bi in range(0, w.data.size() - 1, step):
-			if w.data[bi] != 0 or w.data[bi + 1] != 0:
-				nonzero += 1
-		if nonzero < 20:
-			wavs_ok = false
-			break
-	_assert_true(wavs_ok, "All 6 stereo 44.1kHz 16-bit BGM & ambient WAV tracks exist, load, and contain non-silent PCM")
+	_assert_true(oggs_ok, "All 6 OGG Vorbis BGM & ambient tracks exist, load cleanly, and span >= 10s each")
 
 	# 44. ProceduralAudio adaptive context routing, volume mixer, story ducking & track label
 	var ad: ProceduralAudio = ProceduralAudio.new()
@@ -1217,10 +1211,10 @@ func _initialize() -> void:
 		if SpriteLibrary.get_tex(sp_name) == null:
 			m3_tex_ok = false
 	_assert_true(
-		ItemDatabase.EXPEDITIONS.size() == 3 and ItemDatabase.BUILDING_ORDER.size() == 21
+		ItemDatabase.EXPEDITIONS.size() == 3 and ItemDatabase.BUILDING_ORDER.size() == 27
 		and ItemDatabase.BUILDINGS.has("CargoWarehouse") and ItemDatabase.BUILDINGS.has("ArchipelagoMonument")
 		and m3_tex_ok,
-		"M3 defines 3 fleet expeditions, 21 total buildings, and loads all 8 M3 watercolor sprites"
+		"M3 defines 3 fleet expeditions, 27 total buildings, and loads all 8 M3 watercolor sprites"
 	)
 
 	# 84. M3 decor buildings: ShellFountain hydrates, HarborLantern & FlowerArch restore mood + aura
@@ -1444,24 +1438,21 @@ func _initialize() -> void:
 		"patrol_sloop keeps >= 4.5m clearance from Merchant Ship (min=%.2fm) and responds to [E] interaction" % min_clr
 	)
 
-	# 97. Build menu category filters partition all 21 BUILDING_ORDER items with zero omissions/duplicates
-	var c1: Array = ["SeafoodKitchen", "WoodenPier", "FishMarketStall", "CrewBarracks", "WatchTower", "CargoWarehouse", "ArchipelagoMonument"]
-	var c2: Array = ["HarborLantern", "FlowerArch", "ShellFountain", "Hammock", "WindChime", "TeaStove"]
-	var c3: Array = ["Campfire", "LeanToShelter", "TimberHut", "WaterStill", "TideFishTrap", "DryingRack", "Raft", "SignalBeacon"]
+	# 97. Build menu category filters partition all 27 BUILDING_ORDER items with zero omissions/duplicates
 	var seen_b: Dictionary = {}
 	var dup_b: bool = false
-	for arr in [c1, c2, c3]:
-		for bt in arr:
+	for tab_i in [1, 2, 3, 4]:
+		for bt in SurvivalHUD.BUILD_TAB_TYPES[tab_i]:
 			if seen_b.has(bt):
 				dup_b = true
 			seen_b[bt] = true
-	var all_match: bool = seen_b.size() == ItemDatabase.BUILDING_ORDER.size() and ItemDatabase.BUILDING_ORDER.size() == 21
+	var all_match: bool = seen_b.size() == ItemDatabase.BUILDING_ORDER.size() and ItemDatabase.BUILDING_ORDER.size() == 27
 	for bt in ItemDatabase.BUILDING_ORDER:
 		if not seen_b.has(bt):
 			all_match = false
 	_assert_true(
 		all_match and not dup_b,
-		"Build menu 3 category tabs partition all 21 buildings with zero omissions or duplicates"
+		"Build menu 4 category tabs partition all 27 buildings with zero omissions or duplicates"
 	)
 
 	# 98. Economy balance check (rebalanced seafood prices, boat_lv3 cost, 12.0h respawn)
@@ -2496,21 +2487,21 @@ func _initialize() -> void:
 		"Accepting Dock Auction pays out bid, removes treasure, builds tycoon/reputation/Haiwei hearts & unlocks Ch.2"
 	)
 
-	# 150. 16-species Seafood Codex + 2 antiques + 2 merchant water pumps
+	# 150. 24-species Seafood Codex + 2 antiques + 2 merchant water pumps
 	var s150: IslandSimulation = IslandSimulation.new(1500)
 	s150.gold = 500
 	var bp1: Dictionary = s150.buy_merchant_offer("water_pump_lv1")
 	var bp1_dup: Dictionary = s150.buy_merchant_offer("water_pump_lv1")
 	var bp2: Dictionary = s150.buy_merchant_offer("water_pump_lv2")
 	_assert_true(
-		ItemDatabase.SEAFOOD_CODEX_IDS.size() == 16
+		ItemDatabase.SEAFOOD_CODEX_IDS.size() == 24
 		and ItemDatabase.ITEMS.has("SunkenPorcelain") and ItemDatabase.ITEMS.has("AncientCoinBox")
 		and bool(bp1.get("ok", false)) and not bool(bp1_dup.get("ok", false)) and bool(bp2.get("ok", false))
 		and PitForageSystem.get_player_pump_tier(s150) == 2 and s150.gold == 500 - 75 - 260,
-		"Database contains 16 seafood codex species, 2 sunken antiques, and Lv.1/Lv.2 merchant water pumps"
+		"Database contains 24 seafood codex species, 2 sunken antiques, and Lv.1/Lv.2 merchant water pumps"
 	)
 
-	# 151. 8 Villagers including Da Jinlian & Sister Haiwei with open_auction service & social loops
+	# 151. 10 Villagers including Da Jinlian, Sister Haiwei, TieZhu & XiaoYu with services & social loops
 	var s151: IslandSimulation = IslandSimulation.new(1510)
 	var jin_def: Dictionary = VillagerDatabase.get_villager("villager_jin")
 	var hw_def: Dictionary = VillagerDatabase.get_villager("villager_haiwei")
@@ -2518,24 +2509,24 @@ func _initialize() -> void:
 	s151.add_item("GoldenDragonLobster", 1)
 	var g_hw: Dictionary = s151.gift_villager("villager_haiwei", "GoldenDragonLobster")
 	_assert_true(
-		VillagerDatabase.VILLAGERS.size() == 8 and s151.villagers.size() == 8
+		VillagerDatabase.VILLAGERS.size() == 10 and s151.villagers.size() == 10
 		and String(jin_def.get("service", "")) == "open_auction"
 		and String(hw_def.get("service", "")) == "open_auction"
 		and bool(t_hw.get("ok", false)) and bool(g_hw.get("ok", false)) and String(g_hw.get("tier", "")) == "loved",
-		"VillagerDatabase supports 8 villagers including Jin & Haiwei with open_auction service and loved gifts"
+		"VillagerDatabase supports 10 villagers including Jin & Haiwei with open_auction service and loved gifts"
 	)
 
-	# 152. Act I Qiang Story Ch.1-Ch.5 accumulates 3-axis life_values on resolve_story_choice
+	# 152. Complete 20-Chapter Qiang Story accumulates 3-axis life_values on resolve_story_choice
 	var s152: IslandSimulation = IslandSimulation.new(1520)
 	s152.trigger_story_chapter(1)
 	var r_ch1: Dictionary = s152.resolve_story_choice(0) # righteous +10
 	s152.trigger_story_chapter(3)
 	var r_ch3: Dictionary = s152.resolve_story_choice(0) # warmth +10
 	_assert_true(
-		StoryManager.CHAPTERS.size() == 5 and bool(r_ch1.get("ok", false)) and bool(r_ch3.get("ok", false))
+		StoryManager.CHAPTERS.size() == 20 and bool(r_ch1.get("ok", false)) and bool(r_ch3.get("ok", false))
 		and int(s152.life_values["righteous"]) >= 10 and int(s152.life_values["warmth"]) >= 10
 		and String(StoryManager.get_chapter(1).get("title", "")).contains("第"),
-		"Act I story choices accumulate righteous/tycoon/warmth life_values accurately"
+		"20-chapter story choices accumulate righteous/tycoon/warmth life_values accurately"
 	)
 
 	# 153. Festival claim awards gold, warmth, reputation, all-villager hearts & blocks duplicates
@@ -2566,7 +2557,7 @@ func _initialize() -> void:
 		"Cozy milestone guides fresh Day 1 to South Beach Tidal Pit and treasure holders to Dock Auction"
 	)
 
-	# 155. All 8 villagers spawn on dry shore and stay generously spread across distinct island zones (>= 10.0m apart)
+	# 155. All 10 villagers spawn on dry shore and stay generously spread across distinct island zones (>= 10.0m apart)
 	var v_dry_spaced: bool = true
 	for i155 in range(VillagerDatabase.VILLAGERS.size()):
 		var va155: Dictionary = VillagerDatabase.VILLAGERS[i155]
@@ -2577,9 +2568,9 @@ func _initialize() -> void:
 			var pb155: Vector2 = VillagerDatabase.VILLAGERS[j155]["home_pos"]
 			if pa155.distance_to(pb155) < 10.0:
 				v_dry_spaced = false
-	_assert_true(v_dry_spaced, "All 8 villagers stand on dry shore (h >= 0.55m) with >= 10.0m mutual spacing across distinct zones")
+	_assert_true(v_dry_spaced, "All 10 villagers stand on dry shore (h >= 0.55m) with >= 10.0m mutual spacing across distinct zones")
 
-	# 156. SaveManager v14 round-trips tidal_pits, auctions_won, pits_cleared, reputation, life_values & last_festival_day
+	# 156. SaveManager v17 round-trips M1 pits, auction, reputation, life_values & festival state
 	var s156_a: IslandSimulation = IslandSimulation.new(1560)
 	s156_a.tidal_pits[0]["stage_done"] = 1
 	s156_a.tidal_pits[0]["water_pct"] = 0.5
@@ -2592,15 +2583,15 @@ func _initialize() -> void:
 	var s156_b: IslandSimulation = IslandSimulation.new(1561)
 	var ok156: bool = SaveManager.deserialize_sim(s156_b, ser156)
 	_assert_true(
-		ok156 and int(ser156["version"]) == 14
+		ok156 and int(ser156["version"]) == 17
 		and int(s156_b.tidal_pits[0]["stage_done"]) == 1 and absf(float(s156_b.tidal_pits[0]["water_pct"]) - 0.5) < 0.01
 		and s156_b.auctions_won == 2 and s156_b.pits_cleared == 4 and s156_b.reputation == 58
 		and int(s156_b.life_values["righteous"]) == 20 and int(s156_b.life_values["tycoon"]) == 15
 		and s156_b.last_festival_day == 13,
-		"SaveManager v14 round-trips all M1 pits, auction, reputation, life_values & festival state"
+		"SaveManager v17 round-trips all M1 pits, auction, reputation, life_values & festival state"
 	)
 
-	# 157. SaveManager v13 -> v14 legacy migration preserves 6 old villagers & injects Jin/Haiwei + 5 pits
+	# 157. SaveManager v13 -> v17 legacy migration preserves old villagers & injects new villagers + 5 pits
 	var leg157: Dictionary = ser156.duplicate(true)
 	leg157["version"] = 13
 	leg157.erase("tidal_pits")
@@ -2612,15 +2603,18 @@ func _initialize() -> void:
 	var old_v157: Dictionary = leg157.get("villagers", {}).duplicate(true)
 	old_v157.erase("villager_jin")
 	old_v157.erase("villager_haiwei")
+	old_v157.erase("villager_tiezhu")
+	old_v157.erase("villager_xiaoyu")
 	old_v157["villager_mu"]["pts"] = 52
 	leg157["villagers"] = old_v157
 	var s157: IslandSimulation = IslandSimulation.new(1570)
 	var ok157: bool = SaveManager.deserialize_sim(s157, leg157)
 	_assert_true(
-		ok157 and s157.villagers.size() == 8 and int(s157.villagers["villager_mu"]["pts"]) == 52
+		ok157 and s157.villagers.size() == 10 and int(s157.villagers["villager_mu"]["pts"]) == 52
 		and s157.villagers.has("villager_jin") and s157.villagers.has("villager_haiwei")
+		and s157.villagers.has("villager_tiezhu") and s157.villagers.has("villager_xiaoyu")
 		and s157.tidal_pits.size() == 5 and s157.reputation == 0,
-		"SaveManager v13->v14 migration preserves existing villager hearts and cleanly spawns Jin/Haiwei & 5 tidal pits"
+		"SaveManager v13->v17 migration preserves existing villager hearts and cleanly spawns all 10 villagers & 5 tidal pits"
 	)
 
 	# 158. All 17 new v4.0 M1 sprites & portraits load non-null
@@ -2655,6 +2649,1017 @@ func _initialize() -> void:
 		and StoryManager.LIFE_VALUE_LABELS.has("tycoon")
 		and StoryManager.LIFE_VALUE_LABELS.has("warmth"),
 		"24h campaign pacing uses 360s/day and defines all 3 philosophical life_value axes"
+	)
+
+	# ==========================================================================
+	# v5.0 COMPLETE EDITION M2-M4 UNIT TESTS (#161 - #240)
+	# ==========================================================================
+
+	# 161. All 28 new v5.0 M2-M4 watercolor sprites & portraits load non-null
+	var v5_keys161: Array = [
+		"portrait_npc_tiezhu", "portrait_npc_xiaoyu", "npc_tiezhu", "npc_xiaoyu",
+		"item_pearl_brooch", "item_tide_vow_ring", "item_seafood_giftbox", "item_wedding_cake",
+		"floating_deck", "drift_net_wall", "aquaculture_cage", "seafood_factory",
+		"desalination_tower", "livestream_booth",
+		"boat_lv3_diesel", "boat_lv4_trawler", "boat_lv5_mothership", "boat_lv6_flagship",
+		"harbor_shrine", "deep_vortex",
+		"item_bluefin_tuna", "item_abalone", "item_mantis_shrimp", "item_sea_cucumber",
+		"item_pomfret", "item_geoduck", "item_snow_crab", "item_coral_trout",
+	]
+	var miss161: Array = []
+	for vk161 in v5_keys161:
+		if SpriteLibrary.get_tex(String(vk161)) == null:
+			miss161.append(vk161)
+	_assert_true(miss161.is_empty(), "All 28 v5.0 M2-M4 watercolor sprites & portraits load cleanly (missing=%s)" % str(miss161))
+
+	# 162. All 12 new v5.0 items registered with valid price/icon & 24 unique codex species
+	var new_items162: Array = [
+		"PearlBrooch", "TideVowRing", "SeafoodGiftBox", "WeddingCake",
+		"BluefinTuna", "GiantAbalone", "MantisShrimp", "SeaCucumber",
+		"SilverPomfret", "GiantGeoduck", "SnowCrab", "CoralTrout",
+	]
+	var ok162: bool = ItemDatabase.SEAFOOD_CODEX_IDS.size() == 24
+	for ni162 in new_items162:
+		var idef162: Dictionary = ItemDatabase.get_item(String(ni162))
+		if idef162.is_empty() or int(idef162.get("price", 0)) <= 0 or SpriteLibrary.get_item_tex(String(ni162)) == null:
+			ok162 = false
+	var codex_set162: Dictionary = {}
+	for cid162 in ItemDatabase.SEAFOOD_CODEX_IDS:
+		if codex_set162.has(cid162) or ItemDatabase.get_item(String(cid162)).is_empty():
+			ok162 = false
+		codex_set162[cid162] = true
+	_assert_true(ok162, "All 12 v5.0 items and 24 unique Seafood Codex species are valid with sprites & positive prices")
+
+	# 163. All 6 Floating Base buildings exist in ItemDatabase and are marked water_only
+	var ok163: bool = FloatingBaseSystem.FLOATING_BUILDING_TYPES.size() == 6
+	for fb163 in FloatingBaseSystem.FLOATING_BUILDING_TYPES:
+		var bdef163: Dictionary = ItemDatabase.get_building(String(fb163))
+		if bdef163.is_empty() or not bool(bdef163.get("water_only", false)):
+			ok163 = false
+	_assert_true(ok163, "All 6 Floating Base buildings are defined with water_only=true")
+
+	# 164. Merchant offers include Boat Lv.4-6, PearlBrooch & TideVowRing with proper gates
+	var om164: Dictionary = {}
+	for o164 in ItemDatabase.MERCHANT_OFFERS:
+		om164[String(o164["id"])] = o164
+	_assert_true(
+		om164.has("boat_lv4") and int(om164["boat_lv4"]["cost"]) == 1600
+		and om164.has("boat_lv5") and int(om164["boat_lv5"]["cost"]) == 3200 and String(om164["boat_lv5"].get("req_hall", "")) == "keel_shipyard"
+		and om164.has("boat_lv6") and int(om164["boat_lv6"]["cost"]) == 6000 and int(om164["boat_lv6"].get("req_halls_count", 0)) == 5
+		and om164.has("pearl_brooch") and int(om164["pearl_brooch"]["cost"]) == 180
+		and om164.has("tide_vow_ring") and int(om164["tide_vow_ring"]["cost"]) == 480,
+		"Merchant offers define Boat Lv.4-6 hall gates and romance tokens (PearlBrooch 180g, TideVowRing 480g)"
+	)
+
+	# 165. Boat tiers Lv.1-Lv.6 strictly increase speed and fleet power (Lv.3 power=24, Lv.6 power=90)
+	var ok165: bool = FloatingBaseSystem.BOAT_TIERS.size() == 6
+	var prev_spd165: float = 0.0
+	var prev_pwr165: int = -1
+	for t165 in range(1, 7):
+		var spd165: float = FloatingBaseSystem.get_boat_speed(t165)
+		var pwr165: int = FloatingBaseSystem.get_boat_power(t165)
+		if spd165 <= prev_spd165 or pwr165 <= prev_pwr165:
+			ok165 = false
+		prev_spd165 = spd165
+		prev_pwr165 = pwr165
+	_assert_true(
+		ok165 and FloatingBaseSystem.get_boat_power(3) == 24 and FloatingBaseSystem.get_boat_power(6) == 90
+		and is_equal_approx(FloatingBaseSystem.get_boat_speed(6), 21.5),
+		"Boat tiers Lv.1-Lv.6 scale speed (10.2->21.5) and power (0->90) monotonically with Lv.3=24 compat"
+	)
+
+	# 166. All 6 Restoration Halls have 3 valid item slots & Harbor Shrine sits dry >= 10m from villagers
+	var ok166: bool = HarborRestorationSystem.HALLS.size() == 6
+	var shp166: Vector2 = HarborRestorationSystem.HARBOR_SHRINE_POS
+	if TerrainData.sample_height(shp166.x, shp166.y) < 1.0:
+		ok166 = false
+	for v166 in VillagerDatabase.VILLAGERS:
+		if shp166.distance_to(v166["home_pos"]) < 10.0:
+			ok166 = false
+	for h166 in HarborRestorationSystem.HALLS:
+		var sl166: Array = h166.get("slots", [])
+		if sl166.size() != 3 or String(h166.get("perk", "")).is_empty():
+			ok166 = false
+		for sitem166 in sl166:
+			if ItemDatabase.get_item(String(sitem166["item"])).is_empty() or int(sitem166["qty"]) <= 0:
+				ok166 = false
+	_assert_true(ok166, "All 6 Restoration Halls have 3 valid slots and Harbor Shrine sits dry >= 10m from all villagers")
+
+	# 167. All 3 Deep Sea Vortexes sit in deep water (h <= -1.0m) with escalating Lv.3/4/5 boat gates
+	var ok167: bool = FloatingBaseSystem.VORTEX_DEFS.size() == 3
+	var reqs167: Array = []
+	for vd167 in FloatingBaseSystem.VORTEX_DEFS:
+		var vh167: float = TerrainData.sample_height(float(vd167["x"]), float(vd167["z"]))
+		if vh167 > -1.0 or (vd167.get("drops", []) as Array).is_empty():
+			ok167 = false
+		reqs167.append(int(vd167["req_boat"]))
+	_assert_true(ok167 and reqs167 == [3, 4, 5], "All 3 Deep Sea Vortexes sit in deep sailable sea with Lv.3/Lv.4/Lv.5 boat gates")
+
+	# 168. ProceduralAudio._load_looping_audio loads OGG Vorbis with loop=true
+	var pa168: ProceduralAudio = ProceduralAudio.new()
+	var ogg168: AudioStream = pa168._load_looping_audio("res://assets/audio/bgm_sunlit_breeze.ogg")
+	var ok168: bool = (ogg168 is AudioStreamOggVorbis) and (ogg168 as AudioStreamOggVorbis).loop and ogg168.get_length() >= 30.0
+	pa168.free()
+	_assert_true(ok168, "ProceduralAudio loads OGG Vorbis tracks with loop=true and full track length")
+
+	# 169. Shallow sea placement helper distinguishes dry land, shallow sea, and deep ocean
+	var shallow_pt169: Vector2 = Vector2.ZERO
+	for x169 in range(-12, 22):
+		var p169: Vector2 = Vector2(float(x169), -33.0)
+		if FloatingBaseSystem.is_valid_shallow_sea(p169.x, p169.y) and p169.distance_to(TerrainData.MERCHANT_POS) > 8.0:
+			shallow_pt169 = p169
+			break
+	if shallow_pt169 == Vector2.ZERO:
+		for x169_b in range(-35, 35):
+			for z169_b in range(-38, -22):
+				var p169_b: Vector2 = Vector2(float(x169_b), float(z169_b))
+				if FloatingBaseSystem.is_valid_shallow_sea(p169_b.x, p169_b.y) and p169_b.distance_to(TerrainData.MERCHANT_POS) > 8.0:
+					shallow_pt169 = p169_b
+					break
+			if shallow_pt169 != Vector2.ZERO:
+				break
+	_assert_true(
+		shallow_pt169 != Vector2.ZERO
+		and not FloatingBaseSystem.is_valid_shallow_sea(12.0, -10.0)
+		and not FloatingBaseSystem.is_valid_shallow_sea(45.0, -24.0),
+		"FloatingBaseSystem.is_valid_shallow_sea accepts shallow water and rejects dry land & deep ocean"
+	)
+
+	# 170. Placing FloatingDeck fails on dry land and succeeds on shallow sea
+	var s170: IslandSimulation = IslandSimulation.new(1700)
+	s170.add_item("Plank", 10)
+	s170.add_item("Vine", 10)
+	var fail170: Dictionary = s170.try_place_building("FloatingDeck", Vector2(12.0, -10.0))
+	var ok170: Dictionary = s170.try_place_building("FloatingDeck", shallow_pt169)
+	_assert_true(
+		not bool(fail170["ok"]) and bool(ok170["ok"])
+		and s170.count_building_type("FloatingDeck") == 1,
+		"FloatingDeck placement rejects dry land and succeeds on shallow sea"
+	)
+
+	# 171. Placed FloatingDeck is walkable on foot over water via is_on_wooden_pier / is_on_floating_deck
+	_assert_true(
+		FloatingBaseSystem.is_on_floating_deck(s170, shallow_pt169.x, shallow_pt169.y)
+		and s170.is_on_wooden_pier(shallow_pt169)
+		and s170.is_on_foot_accessible(shallow_pt169),
+		"Placed FloatingDeck forms a walkable over-water platform on foot"
+	)
+
+	# 172. DriftNetWall ticks hourly up to 3 stock and yields loot on interact
+	var s172: IslandSimulation = IslandSimulation.new(1720)
+	s172.add_item("Plank", 10)
+	s172.add_item("Vine", 10)
+	var p172: Dictionary = s172.try_place_building("DriftNetWall", shallow_pt169)
+	var b172_id: int = int(p172["building"]["id"])
+	FloatingBaseSystem.tick_floating_buildings(s172, 24.0)
+	var stock172: int = int(s172.buildings[-1].get("net_stock", 0))
+	var h172: Dictionary = s172.interact_building(b172_id)
+	_assert_true(
+		bool(p172["ok"]) and stock172 == 3 and bool(h172["ok"])
+		and int(s172.buildings[-1].get("net_stock", 0)) == 0,
+		"DriftNetWall accumulates up to 3 catch stacks over 24h and harvests cleanly on interact"
+	)
+
+	# 173. AquacultureCage accepts seafood seed, matures over 36h, and harvests 3x!
+	var s173: IslandSimulation = IslandSimulation.new(1730)
+	s173.add_item("Plank", 10)
+	s173.add_item("Bamboo", 10)
+	s173.add_item("Vine", 10)
+	s173.add_item("BluefinTuna", 1)
+	var p173: Dictionary = s173.try_place_building("AquacultureCage", shallow_pt169)
+	var b173_id: int = int(p173["building"]["id"])
+	var st173: Dictionary = s173.interact_building(b173_id) # stocks BluefinTuna
+	FloatingBaseSystem.tick_floating_buildings(s173, 36.0)
+	var hv173: Dictionary = s173.interact_building(b173_id) # harvests 3x BluefinTuna
+	_assert_true(
+		bool(st173["ok"]) and String(st173.get("stocked", "")) == "BluefinTuna"
+		and bool(hv173["ok"]) and int(hv173.get("qty", 0)) == 3 and s173.count_item("BluefinTuna") == 3,
+		"AquacultureCage breeds stocked BluefinTuna 1->3 over 36h"
+	)
+
+	# 174. DesalinationTower boosts nearby AquacultureCage growth by +25% and yields FreshWaterBottle
+	var s174: IslandSimulation = IslandSimulation.new(1740)
+	s174.add_item("Plank", 20)
+	s174.add_item("Bamboo", 10)
+	s174.add_item("Vine", 10)
+	s174.add_item("ScrapMetal", 10)
+	s174.add_item("PlasticBottle", 10)
+	s174.add_item("KingCrab", 1)
+	var p174_c: Dictionary = s174.try_place_building("AquacultureCage", shallow_pt169)
+	var cage174_id: int = int(p174_c["building"]["id"])
+	s174.interact_building(cage174_id)
+	var pt174_d: Vector2 = Vector2.ZERO
+	for off174 in [Vector2(4.0, 0.0), Vector2(-4.0, 0.0), Vector2(0.0, -3.5), Vector2(3.5, -2.0), Vector2(-3.5, -2.0)]:
+		var cand174: Vector2 = shallow_pt169 + off174
+		if bool(s174.can_place_building("DesalinationTower", cand174).get("ok", false)):
+			pt174_d = cand174
+			break
+	var p174_d: Dictionary = s174.try_place_building("DesalinationTower", pt174_d)
+	var desal174_id: int = int(p174_d["building"]["id"])
+	FloatingBaseSystem.tick_floating_buildings(s174, 29.0) # 29 * 1.25 / 36 = 1.007 >= 1.0!
+	var hv174_c: Dictionary = s174.interact_building(cage174_id)
+	var hv174_d: Dictionary = s174.interact_building(desal174_id)
+	_assert_true(
+		bool(p174_d["ok"]) and bool(hv174_c["ok"]) and s174.count_item("KingCrab") == 3
+		and bool(hv174_d["ok"]) and s174.count_item("FreshWaterBottle") >= 3,
+		"DesalinationTower accelerates nearby AquacultureCage by +25% (ready in 29h) and produces FreshWaterBottle"
+	)
+
+	# 175. SeafoodFactory auto-packs SeafoodGiftBox over 16h and can also pack 2 raw seafood immediately
+	var s175: IslandSimulation = IslandSimulation.new(1750)
+	s175.add_item("Plank", 12)
+	s175.add_item("ScrapMetal", 10)
+	s175.add_item("Tarp", 6)
+	var p175: Dictionary = s175.try_place_building("SeafoodFactory", shallow_pt169)
+	var fac175_id: int = int(p175["building"]["id"])
+	FloatingBaseSystem.tick_floating_buildings(s175, 16.0)
+	var hv175_auto: Dictionary = s175.interact_building(fac175_id)
+	s175.add_item("Clam", 2)
+	var hv175_man: Dictionary = s175.interact_building(fac175_id)
+	_assert_true(
+		bool(p175["ok"]) and bool(hv175_auto["ok"]) and bool(hv175_man["ok"])
+		and s175.count_item("SeafoodGiftBox") == 2 and s175.count_item("Clam") == 0,
+		"SeafoodFactory outputs automatic SeafoodGiftBox every 16h and packs 2 raw seafood on demand"
+	)
+
+	# 176. LivestreamBooth boosts sell price by +20%, runs live tip stream, and adds +45g daily tribute
+	var s176: IslandSimulation = IslandSimulation.new(1760)
+	s176.market_hot_items = []
+	var base_p176: int = s176.get_sell_price("RazorClam")
+	s176.add_item("Plank", 10)
+	s176.add_item("Tarp", 4)
+	s176.add_item("PearlOyster", 2)
+	var p176: Dictionary = s176.try_place_building("LivestreamBooth", shallow_pt169)
+	var live176_id: int = int(p176["building"]["id"])
+	var g0_176: int = s176.gold
+	var show176: Dictionary = s176.interact_building(live176_id)
+	var show176_cd: Dictionary = s176.interact_building(live176_id)
+	s176.add_item("RazorClam", 1) # base 10 -> +20% = 12
+	var sell176: Dictionary = s176.sell_item("RazorClam", 1)
+	var trib176: Dictionary = s176.generate_daily_tribute()
+	_assert_true(
+		bool(p176["ok"]) and FloatingBaseSystem.has_livestream_booth(s176)
+		and bool(show176["ok"]) and not bool(show176_cd["ok"]) and s176.gold > g0_176
+		and int(sell176.get("earned", 0)) == int(round(float(base_p176) * 1.20))
+		and int(trib176.get("gold", 0)) >= 45,
+		"LivestreamBooth grants +20% seafood sell bonus, cooldown-gated live tips, and +45g daily tribute"
+	)
+
+	# 177. Placing first Floating Base building unlocks floating_base_born album & Ch.6
+	var s177: IslandSimulation = IslandSimulation.new(1770)
+	s177.add_item("Plank", 8)
+	s177.add_item("Vine", 8)
+	s177.try_place_building("FloatingDeck", shallow_pt169)
+	s177.check_story_milestones()
+	_assert_true(
+		("floating_base_born" in s177.album_entries) and s177.is_chapter_unlocked(6),
+		"First floating structure unlocks floating_base_born album entry and Act II Ch.6"
+	)
+
+	# 178. Building LivestreamBooth unlocks Act II Ch.7 via check_story_milestones
+	var s178: IslandSimulation = IslandSimulation.new(1780)
+	s178.unlocked_chapters = [1, 2, 3, 4, 5, 6]
+	s178.add_item("Plank", 10)
+	s178.add_item("Tarp", 4)
+	s178.add_item("PearlOyster", 2)
+	s178.try_place_building("LivestreamBooth", shallow_pt169)
+	s178.active_story = {}
+	s178.check_story_milestones()
+	_assert_true(s178.is_chapter_unlocked(7), "Building LivestreamBooth unlocks Act II Ch.7")
+
+	# 179. Demolishing a floating building returns 75% materials and decrements floating count
+	var s179: IslandSimulation = IslandSimulation.new(1790)
+	s179.inventory = {"Plank": 4, "Vine": 4}
+	var p179: Dictionary = s179.try_place_building("FloatingDeck", shallow_pt169)
+	var d179: Dictionary = s179.demolish_building(int(p179["building"]["id"]))
+	_assert_true(
+		bool(d179["ok"]) and FloatingBaseSystem.count_floating_buildings(s179) == 0
+		and s179.count_item("Plank") >= 2,
+		"Demolishing a FloatingDeck refunds materials and removes the platform"
+	)
+
+	# 180. count_floating_buildings counts only floating types and ignores land buildings
+	var s180: IslandSimulation = IslandSimulation.new(1800)
+	s180.buildings.append({"id": 9001, "type": "Campfire", "x": 12.0, "z": -10.0, "y": 1.2, "dur": 100.0})
+	s180.buildings.append({"id": 9002, "type": "FloatingDeck", "x": shallow_pt169.x, "z": shallow_pt169.y, "y": 0.0, "dur": 100.0})
+	s180.buildings.append({"id": 9003, "type": "DriftNetWall", "x": shallow_pt169.x + 2.0, "z": shallow_pt169.y, "y": 0.0, "dur": 100.0})
+	_assert_true(FloatingBaseSystem.count_floating_buildings(s180) == 2, "count_floating_buildings isolates floating structures from land buildings")
+
+	# 181. Floating buildings allow foot pass-through while Harbor Shrine enforces solid pedestal collision
+	var s181: IslandSimulation = IslandSimulation.new(1810)
+	s181.buildings.append({"id": 9101, "type": "FloatingDeck", "x": shallow_pt169.x, "z": shallow_pt169.y, "y": 0.0, "dur": 100.0})
+	var deck_ok181: bool = s181.is_on_foot_accessible(shallow_pt169)
+	var shrine_ok181: bool = s181.is_on_foot_accessible(HarborRestorationSystem.HARBOR_SHRINE_POS)
+	_assert_true(deck_ok181 and not shrine_ok181, "FloatingDeck is walkable without blocking, while Harbor Shrine pedestal is solid")
+
+	# 182. SurvivalHUD.BUILD_TAB_TYPES tab 1 holds all 6 floating buildings & tabs 1-4 partition all 27 buildings
+	var tab1_182: Array = SurvivalHUD.BUILD_TAB_TYPES[1]
+	var seen182: Dictionary = {}
+	var dup182: bool = false
+	for ti182 in [1, 2, 3, 4]:
+		for bt182 in SurvivalHUD.BUILD_TAB_TYPES[ti182]:
+			if seen182.has(bt182):
+				dup182 = true
+			seen182[bt182] = true
+	var part_ok182: bool = (not dup182) and seen182.size() == 27 and tab1_182.size() == 6
+	for fb182 in FloatingBaseSystem.FLOATING_BUILDING_TYPES:
+		if not (fb182 in tab1_182):
+			part_ok182 = false
+	_assert_true(part_ok182, "SurvivalHUD.BUILD_TAB_TYPES tab 1 lists all 6 floating buildings & tabs 1-4 partition all 27 buildings")
+
+	# 183. Upgrading to Boat Lv.4 requires Boat Lv.3 + 1600g and increases fleet power to +42
+	var s183: IslandSimulation = IslandSimulation.new(1830)
+	s183.gold = 2000
+	s183.boat_tier = 2
+	var fail183: Dictionary = s183.buy_merchant_offer("boat_lv4")
+	s183.boat_tier = 3
+	var ok183: Dictionary = s183.buy_merchant_offer("boat_lv4")
+	_assert_true(
+		not bool(fail183["ok"]) and bool(ok183["ok"])
+		and s183.boat_tier == 4 and s183.gold == 400 and s183.get_fleet_power() >= 42,
+		"Boat Lv.4 requires Boat Lv.3 + 1600g and raises fleet power to 42+"
+	)
+
+	# 184. Upgrading to Boat Lv.5 is blocked before restoring keel_shipyard Hall
+	var s184: IslandSimulation = IslandSimulation.new(1840)
+	s184.gold = 5000
+	s184.boat_tier = 4
+	var fail184: Dictionary = s184.buy_merchant_offer("boat_lv5")
+	_assert_true(not bool(fail184["ok"]) and s184.boat_tier == 4 and s184.gold == 5000, "Boat Lv.5 purchase is gated behind restoring keel_shipyard")
+
+	# 185. Restoring keel_shipyard unlocks Boat Lv.5 purchase & Ch.15
+	s184.restoration_state["keel_shipyard"] = [true, true, true]
+	var ok185: Dictionary = s184.buy_merchant_offer("boat_lv5")
+	s184.active_story = {}
+	s184.check_story_milestones()
+	_assert_true(
+		bool(ok185["ok"]) and s184.boat_tier == 5 and s184.gold == 1800
+		and FloatingBaseSystem.get_boat_sprite(5) == "boat_lv5_mothership"
+		and s184.is_chapter_unlocked(15),
+		"Restored keel_shipyard enables Boat Lv.5 upgrade, mothership sprite, and Ch.15"
+	)
+
+	# 186. Boat Lv.6 requires >= 5 restored halls + Boat Lv.5 + 6000g
+	var s186: IslandSimulation = IslandSimulation.new(1860)
+	s186.gold = 8000
+	s186.boat_tier = 5
+	for hidx186 in range(4):
+		s186.restoration_state[String(HarborRestorationSystem.HALLS[hidx186]["id"])] = [true, true, true]
+	var fail186: Dictionary = s186.buy_merchant_offer("boat_lv6")
+	s186.restoration_state[String(HarborRestorationSystem.HALLS[4]["id"])] = [true, true, true]
+	var ok186: Dictionary = s186.buy_merchant_offer("boat_lv6")
+	_assert_true(
+		not bool(fail186["ok"]) and bool(ok186["ok"])
+		and s186.boat_tier == 6 and s186.gold == 2000 and s186.get_fleet_power() >= 90,
+		"Boat Lv.6 Flagship requires >= 5 restored halls + Boat Lv.5 + 6000g and grants 90 boat power"
+	)
+
+	# 187. Sailing speed in move_player scales up from Boat Lv.1 to Boat Lv.6
+	var s187_a: IslandSimulation = IslandSimulation.new(1870)
+	var s187_b: IslandSimulation = IslandSimulation.new(1870)
+	s187_a.unlocked_sectors["east_reef"] = true
+	s187_b.unlocked_sectors["east_reef"] = true
+	s187_a.in_raft = true
+	s187_b.in_raft = true
+	s187_a.boat_tier = 1
+	s187_b.boat_tier = 6
+	s187_a.player_pos = Vector2(45.0, -24.0)
+	s187_b.player_pos = Vector2(45.0, -24.0)
+	s187_a.move_player(Vector2(1.0, 0.0), 0.2, false)
+	s187_b.move_player(Vector2(1.0, 0.0), 0.2, false)
+	var dist_a187: float = s187_a.player_pos.distance_to(Vector2(45.0, -24.0))
+	var dist_b187: float = s187_b.player_pos.distance_to(Vector2(45.0, -24.0))
+	_assert_true(dist_a187 > 1.0 and dist_b187 > dist_a187 * 1.8, "Boat Lv.6 sails significantly faster than Boat Lv.1 in live movement")
+
+	# 188. Diving vortex_east requires sailing & Boat Lv.3+, yields drops, sets cooldown & unlocks album/Ch.17
+	var s188: IslandSimulation = IslandSimulation.new(1880)
+	var fail_foot188: Dictionary = s188.dive_vortex("vortex_east")
+	s188.in_raft = true
+	s188.boat_tier = 2
+	var fail_tier188: Dictionary = s188.dive_vortex("vortex_east")
+	s188.boat_tier = 3
+	var ok188: Dictionary = s188.dive_vortex("vortex_east")
+	var fail_cd188: Dictionary = s188.dive_vortex("vortex_east")
+	_assert_true(
+		not bool(fail_foot188["ok"]) and not bool(fail_tier188["ok"])
+		and bool(ok188["ok"]) and not bool(fail_cd188["ok"])
+		and ("vortex_conqueror" in s188.album_entries) and s188.is_chapter_unlocked(17),
+		"vortex_east enforces sailing & Lv.3+ gate, enters cooldown, and unlocks vortex_conqueror & Ch.17"
+	)
+
+	# 189. Diving vortex_west requires Boat Lv.4+
+	var s189: IslandSimulation = IslandSimulation.new(1890)
+	s189.in_raft = true
+	s189.boat_tier = 3
+	var fail189: Dictionary = s189.dive_vortex("vortex_west")
+	s189.boat_tier = 4
+	var ok189: Dictionary = s189.dive_vortex("vortex_west")
+	_assert_true(not bool(fail189["ok"]) and bool(ok189["ok"]), "vortex_west rejects Boat Lv.3 and succeeds at Boat Lv.4")
+
+	# 190. Diving vortex_north requires Boat Lv.5+ and grants 2x primary loot at Lv.5+
+	var s190: IslandSimulation = IslandSimulation.new(1900)
+	s190.in_raft = true
+	s190.boat_tier = 4
+	var fail190: Dictionary = s190.dive_vortex("vortex_north")
+	s190.boat_tier = 5
+	var ok190: Dictionary = s190.dive_vortex("vortex_north")
+	_assert_true(not bool(fail190["ok"]) and bool(ok190["ok"]) and int(ok190.get("qty", 0)) == 2, "vortex_north requires Boat Lv.5+ and awards 2x primary legendary loot")
+
+	# 191. FloatingBaseSystem.refresh_vortexes restores ready=true after 18h respawn
+	s190.total_hours += 19.0
+	FloatingBaseSystem.refresh_vortexes(s190)
+	var ready191: bool = false
+	for vx191 in s190.vortex_spots:
+		if String(vx191["id"]) == "vortex_north":
+			ready191 = bool(vx191["ready"])
+	_assert_true(ready191, "Deep Sea Vortex respawns ready=true after 18h elapsed")
+
+	# 192. Sailing near unlooted Deep Sea Vortex surfaces deep_vortex prompt & execute_interact dives it
+	var s192: IslandSimulation = IslandSimulation.new(1920)
+	s192.in_raft = true
+	s192.boat_tier = 3
+	s192.player_pos = Vector2(45.0, -24.0)
+	var pr192: Dictionary = s192.get_nearest_prompt()
+	var ex192: Dictionary = s192.execute_interact()
+	_assert_true(String(pr192.get("kind", "")) == "deep_vortex" and bool(ex192["ok"]), "Nearest prompt exposes deep_vortex while sailing and execute_interact dives it")
+
+	# 193. New villagers TieZhu (home_bay) & XiaoYu (north_lighthouse) exist in VillagerDatabase & sim.villagers
+	var s193: IslandSimulation = IslandSimulation.new(1930)
+	var tz193: Dictionary = VillagerDatabase.get_villager("villager_tiezhu")
+	var xy193: Dictionary = VillagerDatabase.get_villager("villager_xiaoyu")
+	_assert_true(
+		not tz193.is_empty() and String(tz193["sector"]) == "home_bay" and String(tz193.get("service", "")) == "open_build"
+		and not xy193.is_empty() and String(xy193["sector"]) == "north_lighthouse" and bool(xy193.get("romanceable", false))
+		and s193.villagers.has("villager_tiezhu") and s193.villagers.has("villager_xiaoyu"),
+		"TieZhu (home_bay, open_build) and XiaoYu (north_lighthouse, romanceable) initialize cleanly"
+	)
+
+	# 194. TieZhu & XiaoYu support talk, loved gifts, and personal quests
+	var s194: IslandSimulation = IslandSimulation.new(1940)
+	var tk_tz: Dictionary = s194.talk_villager("villager_tiezhu")
+	var tk_xy: Dictionary = s194.talk_villager("villager_xiaoyu")
+	var tz_loved: String = String(VillagerDatabase.get_villager("villager_tiezhu")["loved"][0])
+	var xy_loved: String = String(VillagerDatabase.get_villager("villager_xiaoyu")["loved"][0])
+	s194.add_item(tz_loved, 1)
+	s194.add_item(xy_loved, 1)
+	var gf_tz: Dictionary = s194.gift_villager("villager_tiezhu", tz_loved)
+	var gf_xy: Dictionary = s194.gift_villager("villager_xiaoyu", xy_loved)
+	_assert_true(
+		bool(tk_tz["ok"]) and bool(tk_xy["ok"])
+		and String(gf_tz.get("tier", "")) == "loved" and String(gf_xy.get("tier", "")) == "loved",
+		"TieZhu and XiaoYu respond accurately to daily talks and loved gifts"
+	)
+
+	# 195. MAX_HEARTS=10 (200 pts max) allows raising hearts above 5♥ and clamps cleanly at 200
+	var s195: IslandSimulation = IslandSimulation.new(1950)
+	s195.villagers["villager_lan"]["pts"] = 190
+	s195.talk_villager("villager_lan") # +8 -> 198
+	s195.add_item("PearlOyster", 1)
+	s195.gift_villager("villager_lan", "PearlOyster") # +25 -> clamped to 200
+	_assert_true(
+		VillagerDatabase.MAX_HEARTS == 10
+		and int(s195.villagers["villager_lan"]["pts"]) == 200
+		and s195.get_villager_heart_count("villager_lan") == 10,
+		"Villager affection scales to 10♥ (200 pts) and clamps cleanly at cap"
+	)
+
+	# 196. Romanceable roster is strictly Lan/Xiyue/XiaoYu; brooching non-romanceable Mu fails
+	var s196: IslandSimulation = IslandSimulation.new(1960)
+	s196.villagers["villager_mu"]["pts"] = 160
+	s196.add_item("PearlBrooch", 1)
+	var fail196: Dictionary = s196.give_brooch("villager_mu")
+	_assert_true(
+		RomanceFamilySystem.ROMANCEABLE_IDS == ["villager_lan", "villager_xiyue", "villager_xiaoyu"]
+		and not bool(fail196["ok"]) and s196.count_item("PearlBrooch") == 1,
+		"give_brooch rejects non-romanceable villagers without consuming PearlBrooch"
+	)
+
+	# 197. give_brooch fails below 6♥ or without PearlBrooch
+	var s197: IslandSimulation = IslandSimulation.new(1970)
+	s197.villagers["villager_lan"]["pts"] = 100 # 5♥
+	s197.add_item("PearlBrooch", 1)
+	var fail_h197: Dictionary = s197.give_brooch("villager_lan")
+	s197.villagers["villager_lan"]["pts"] = 120 # 6♥
+	s197.remove_item("PearlBrooch", 1)
+	var fail_i197: Dictionary = s197.give_brooch("villager_lan")
+	_assert_true(not bool(fail_h197["ok"]) and not bool(fail_i197["ok"]), "give_brooch requires >= 6♥ and PearlBrooch in bag")
+
+	# 198. give_brooch at 6♥ with PearlBrooch starts dating, unlocks first_love, sets label 热恋中 ♥
+	s197.add_item("PearlBrooch", 1)
+	var ok198: Dictionary = s197.give_brooch("villager_lan")
+	_assert_true(
+		bool(ok198["ok"]) and s197.count_item("PearlBrooch") == 0
+		and RomanceFamilySystem.is_dating(s197, "villager_lan")
+		and RomanceFamilySystem.get_relationship_label(s197, "villager_lan") == "热恋中 ♥"
+		and ("first_love" in s197.album_entries),
+		"give_brooch at 6♥ enters dating state, unlocks first_love album, and updates label"
+	)
+
+	# 199. propose_villager enforces dating + 10♥ + TideVowRing + TimberHut prerequisites
+	var s199: IslandSimulation = IslandSimulation.new(1990)
+	s199.villagers["villager_xiyue"]["pts"] = 200
+	s199.add_item("TideVowRing", 1)
+	var f_nodate199: Dictionary = s199.propose_villager("villager_xiyue")
+	s199.romance_state["dating_ids"] = ["villager_xiyue"]
+	var f_nohut199: Dictionary = s199.propose_villager("villager_xiyue")
+	s199.buildings.append({"id": 9201, "type": "TimberHut", "x": 10.0, "z": -10.0, "y": 1.2, "dur": 100.0})
+	s199.villagers["villager_xiyue"]["pts"] = 180 # 9♥
+	var f_lowh199: Dictionary = s199.propose_villager("villager_xiyue")
+	_assert_true(
+		not bool(f_nodate199["ok"]) and not bool(f_nohut199["ok"]) and not bool(f_lowh199["ok"]),
+		"propose_villager enforces dating, built TimberHut, and 10♥ prerequisites"
+	)
+
+	# 200. propose_villager succeeds when all prerequisites met, setting engaged_id & wedding_day
+	s199.villagers["villager_xiyue"]["pts"] = 200
+	var ok200: Dictionary = s199.propose_villager("villager_xiyue")
+	_assert_true(
+		bool(ok200["ok"]) and String(s199.romance_state["engaged_id"]) == "villager_xiyue"
+		and int(s199.romance_state["wedding_day"]) == s199.day + 3
+		and s199.count_item("TideVowRing") == 0
+		and RomanceFamilySystem.get_relationship_label(s199, "villager_xiyue") == "已定婚约 ♥",
+		"propose_villager engages partner, consumes TideVowRing, and schedules wedding in 3 days"
+	)
+
+	# 201. hold_wedding waits until wedding_day unless force_now=true, awards WeddingCake, album & Ch.10
+	var wait201: Dictionary = s199.hold_wedding(false)
+	var ok201: Dictionary = s199.hold_wedding(true)
+	_assert_true(
+		not bool(wait201["ok"]) and bool(ok201["ok"])
+		and String(s199.romance_state["spouse_id"]) == "villager_xiyue"
+		and String(s199.romance_state["engaged_id"]).is_empty()
+		and s199.count_item("WeddingCake") >= 1
+		and ("island_wedding" in s199.album_entries) and s199.is_chapter_unlocked(10)
+		and RomanceFamilySystem.get_relationship_label(s199, "villager_xiyue") == "海岛伴侣 ♥",
+		"hold_wedding marries engaged partner, grants WeddingCake, unlocks island_wedding album & Ch.10"
+	)
+
+	# 202. Married player cannot propose to a second partner
+	s199.villagers["villager_xiaoyu"]["pts"] = 200
+	s199.romance_state["dating_ids"].append("villager_xiaoyu")
+	s199.add_item("TideVowRing", 1)
+	var fail202: Dictionary = s199.propose_villager("villager_xiaoyu")
+	_assert_true(not bool(fail202["ok"]) and s199.count_item("TideVowRing") == 1, "Married player cannot propose to a second partner")
+
+	# 203. Spouse morning routine delivers signature gift & gold once per day
+	var s203: IslandSimulation = IslandSimulation.new(2030)
+	s203.romance_state["spouse_id"] = "villager_xiaoyu"
+	s203.day = 20
+	var g0_203: int = s203.gold
+	RomanceFamilySystem.on_new_day_spouse_routine(s203)
+	var u1_203: int = s203.count_item("UniBowl")
+	var g1_203: int = s203.gold
+	RomanceFamilySystem.on_new_day_spouse_routine(s203) # duplicate on same day must be no-op
+	_assert_true(
+		u1_203 == 1 and s203.count_item("UniBowl") == 1
+		and g1_203 == g0_203 + 45 and s203.gold == g0_203 + 45,
+		"Spouse morning routine delivers XiaoYu's UniBowl + 45g once per day"
+	)
+
+	# 204. Spouse morning routine auto-harvests a ready DriftNetWall on new day
+	var s204: IslandSimulation = IslandSimulation.new(2040)
+	s204.romance_state["spouse_id"] = "villager_lan"
+	s204.day = 25
+	s204.buildings.append({"id": 9301, "type": "DriftNetWall", "x": shallow_pt169.x, "z": shallow_pt169.y, "y": 0.0, "dur": 100.0, "net_stock": 2, "net_prog": 0.0})
+	RomanceFamilySystem.on_new_day_spouse_routine(s204)
+	_assert_true(
+		s204.count_item("SeafoodFeast") >= 1
+		and int(s204.buildings[-1]["net_stock"]) == 0,
+		"Spouse morning routine auto-harvests ready floating DriftNetWall alongside morning breakfast"
+	)
+
+	# 205. All 3 romanceable partners have distinct morning gifts defined
+	var ok205: bool = true
+	for rid205 in RomanceFamilySystem.ROMANCEABLE_IDS:
+		if not RomanceFamilySystem.SPOUSE_MORNING_GIFTS.has(rid205):
+			ok205 = false
+	_assert_true(ok205 and RomanceFamilySystem.SPOUSE_MORNING_GIFTS.size() == 3, "All 3 romanceable partners define custom morning gift routines")
+
+	# 206. Restoring village_teahouse boosts villager heart gain by +30% and doubles daily tribute
+	var s206_a: IslandSimulation = IslandSimulation.new(2060)
+	var s206_b: IslandSimulation = IslandSimulation.new(2060)
+	s206_a.buildings.append({"id": 9401, "type": "FishMarketStall", "x": 14.0, "z": -12.0, "y": 1.0, "dur": 100.0})
+	s206_b.buildings.append({"id": 9401, "type": "FishMarketStall", "x": 14.0, "z": -12.0, "y": 1.0, "dur": 100.0})
+	s206_b.restoration_state["village_teahouse"] = [true, true, true]
+	s206_a.talk_villager("villager_mu")
+	s206_b.talk_villager("villager_mu")
+	var ta206: Dictionary = s206_a.generate_daily_tribute()
+	var tb206: Dictionary = s206_b.generate_daily_tribute()
+	_assert_true(
+		int(s206_b.villagers["villager_mu"]["pts"]) > int(s206_a.villagers["villager_mu"]["pts"])
+		and int(tb206["gold"]) == int(ta206["gold"]) * 2,
+		"Restored village_teahouse raises villager heart gain by +30% and doubles daily harbor tribute"
+	)
+
+	# 207. HarborRestorationSystem initializes all 6 halls at 0/18 slots
+	var s207: IslandSimulation = IslandSimulation.new(2070)
+	_assert_true(
+		s207.restoration_state.size() == 6
+		and HarborRestorationSystem.get_completed_count(s207) == 0
+		and HarborRestorationSystem.get_total_slots_filled(s207) == 0,
+		"HarborRestorationSystem initializes 6 empty restoration halls (0/18 slots)"
+	)
+
+	# 208. contribute_hall_slot fails cleanly when materials missing
+	var fail208: Dictionary = s207.contribute_hall_slot("old_pier_monument", 0)
+	_assert_true(not bool(fail208["ok"]) and HarborRestorationSystem.get_total_slots_filled(s207) == 0, "contribute_hall_slot fails safely when required item is missing")
+
+	# 209. Completing old_pier_monument awards +120g, album, Ch.11, and makes fast_sail FREE
+	var s209: IslandSimulation = IslandSimulation.new(2090)
+	s209.add_item("Plank", 4)
+	s209.add_item("Rope", 3)
+	s209.add_item("CatEyeSnail", 1)
+	var g0_209: int = s209.gold
+	s209.contribute_hall_slot("old_pier_monument", 0)
+	s209.contribute_hall_slot("old_pier_monument", 1)
+	var c209: Dictionary = s209.contribute_hall_slot("old_pier_monument", 2)
+	s209.buildings.append({"id": 9501, "type": "Raft", "x": 20.0, "z": -12.0, "y": 0.0, "dur": 100.0})
+	s209.unlocked_sectors["east_reef"] = true
+	var g_before_sail209: int = s209.gold
+	var fs209: Dictionary = s209.fast_sail_to_sector("east_reef")
+	_assert_true(
+		bool(c209.get("hall_completed", false)) and s209.gold == g0_209 + 120
+		and ("first_hall_restored" in s209.album_entries) and s209.is_chapter_unlocked(11)
+		and bool(fs209["ok"]) and s209.gold == g_before_sail209,
+		"Completing old_pier_monument awards +120g, first_hall_restored album, Ch.11, and permanently free fast-sail"
+	)
+
+	# 210. Restoring seafood_market_hall grants permanent +25% seafood sell price
+	var s210: IslandSimulation = IslandSimulation.new(2100)
+	s210.market_hot_items = []
+	var base_p210: int = s210.get_sell_price("RazorClam")
+	s210.restoration_state["seafood_market_hall"] = [true, true, true]
+	s210.add_item("RazorClam", 1)
+	var r210: Dictionary = s210.sell_item("RazorClam", 1)
+	_assert_true(int(r210.get("earned", 0)) == int(round(float(base_p210) * 1.25)), "seafood_market_hall boosts seafood selling prices by +25%")
+
+	# 211. seafood_market_hall (+25%) stacks with LivestreamBooth (+20%) cleanly
+	s210.buildings.append({"id": 9601, "type": "LivestreamBooth", "x": shallow_pt169.x, "z": shallow_pt169.y, "y": 0.0, "dur": 100.0})
+	s210.add_item("RazorClam", 1)
+	var r211: Dictionary = s210.sell_item("RazorClam", 1)
+	_assert_true(int(r211.get("earned", 0)) == int(round(float(base_p210) * 1.25 * 1.20)), "seafood_market_hall (+25%) and LivestreamBooth (+20%) stack multiplicatively")
+
+	# 212. set_shrine_prayer is blocked until tide_sea_shrine is restored, which also triggers Ch.14
+	var s212: IslandSimulation = IslandSimulation.new(2120)
+	var f212: Dictionary = s212.set_shrine_prayer("low_tide")
+	s212.add_item("PearlOyster", 1)
+	s212.add_item("GiantAbalone", 1)
+	s212.add_item("LuminousSquid", 1)
+	s212.contribute_hall_slot("tide_sea_shrine", 0)
+	s212.contribute_hall_slot("tide_sea_shrine", 1)
+	s212.contribute_hall_slot("tide_sea_shrine", 2)
+	_assert_true(
+		not bool(f212["ok"]) and HarborRestorationSystem.is_hall_complete(s212, "tide_sea_shrine")
+		and s212.is_chapter_unlocked(14),
+		"Tide Sea Shrine prayer unlocks upon restoring tide_sea_shrine (triggering Ch.14)"
+	)
+
+	# 213. set_shrine_prayer("low_tide") drops tide to -0.35 and refills all 5 tidal pits
+	s212.tidal_pits[0]["looted"] = true
+	s212.tidal_pits[0]["water_pct"] = 0.0
+	var p213: Dictionary = s212.set_shrine_prayer("low_tide")
+	_assert_true(
+		bool(p213["ok"]) and is_equal_approx(s212.tide_height, -0.35)
+		and not bool(s212.tidal_pits[0]["looted"]) and is_equal_approx(float(s212.tidal_pits[0]["water_pct"]), 1.0),
+		"low_tide shrine prayer drops tide to -0.35 and refills all tidal pits"
+	)
+
+	# 214. set_shrine_prayer("star_tide") permanently enables Star-Tide bioluminescence
+	var p214: Dictionary = s212.set_shrine_prayer("star_tide")
+	_assert_true(bool(p214["ok"]) and s212.star_tide_unlocked and s212.shrine_prayer == "star_tide", "star_tide shrine prayer permanently unlocks Star-Tide glow")
+
+	# 215. Standing near Harbor Shrine produces harbor_shrine prompt and opens restoration UI on interact
+	var s215: IslandSimulation = IslandSimulation.new(2150)
+	s215.player_pos = HarborRestorationSystem.HARBOR_SHRINE_POS + Vector2(0.0, 2.0)
+	var pr215: Dictionary = s215.get_nearest_prompt()
+	var ex215: Dictionary = s215.execute_interact()
+	_assert_true(
+		String(pr215.get("kind", "")) == "harbor_shrine"
+		and bool(ex215["ok"]) and s215.pending_ui_action == "open_restoration",
+		"Harbor Shrine surfaces prompt and sets pending_ui_action=open_restoration on interact"
+	)
+
+	# 216. Completing all 6 halls unlocks harbor_fully_restored album & Act IV Ch.20
+	var s216: IslandSimulation = IslandSimulation.new(2160)
+	for hidx216 in range(5):
+		s216.restoration_state[String(HarborRestorationSystem.HALLS[hidx216]["id"])] = [true, true, true]
+	s216.add_item("GoldenDragonLobster", 1)
+	s216.add_item("BluefinTuna", 1)
+	s216.add_item("SunkenPorcelain", 1)
+	s216.contribute_hall_slot("decade_lighthouse", 0)
+	s216.contribute_hall_slot("decade_lighthouse", 1)
+	var c216: Dictionary = s216.contribute_hall_slot("decade_lighthouse", 2)
+	_assert_true(
+		bool(c216.get("hall_completed", false)) and HarborRestorationSystem.get_completed_count(s216) == 6
+		and ("harbor_fully_restored" in s216.album_entries) and s216.is_chapter_unlocked(20),
+		"Completing all 6 halls unlocks harbor_fully_restored album and Act IV Ch.20"
+	)
+
+	# 217. sell_all_raw_seafood protects deep-sea king treasures while selling common raw catch
+	var s217: IslandSimulation = IslandSimulation.new(2170)
+	s217.inventory = {"Clam": 3, "BluefinTuna": 1, "GiantAbalone": 1, "CoralTrout": 1, "SnowCrab": 1}
+	var sr217: Dictionary = s217.sell_all_raw_seafood()
+	_assert_true(
+		bool(sr217["ok"]) and s217.count_item("Clam") == 0
+		and s217.count_item("BluefinTuna") == 1 and s217.count_item("GiantAbalone") == 1
+		and s217.count_item("CoralTrout") == 1 and s217.count_item("SnowCrab") == 1,
+		"sell_all_raw_seafood sells common clams while protecting legendary deep-sea king treasures"
+	)
+
+	# 218. Seasonal price boosts apply to new M3 kings and deep-sea kings are auction-eligible
+	var ok218: bool = (
+		CalendarFestivalSystem.get_season_price_mult("MantisShrimp", 1) >= 1.15
+		and CalendarFestivalSystem.get_season_price_mult("CoralTrout", 15) >= 1.15
+		and CalendarFestivalSystem.get_season_price_mult("BluefinTuna", 29) >= 1.20
+		and CalendarFestivalSystem.get_season_price_mult("GiantAbalone", 29) >= 1.20
+		and CalendarFestivalSystem.get_season_price_mult("SnowCrab", 43) >= 1.15
+		and ("BluefinTuna" in PitForageSystem.AUCTION_ELIGIBLE_ITEMS)
+		and ("CoralTrout" in PitForageSystem.AUCTION_ELIGIBLE_ITEMS)
+	)
+	_assert_true(ok218, "Seasonal 1.15x-1.20x price boosts and Dock Auction eligibility cover the new M3 Seafood Kings")
+
+	# 219. StoryManager.CHAPTERS defines 20 sequential chapters across 4 Acts
+	var ok219: bool = StoryManager.CHAPTERS.size() == 20
+	for ci219 in range(1, 21):
+		var ch219: Dictionary = StoryManager.get_chapter(ci219)
+		if ch219.is_empty() or int(ch219.get("act", 0)) < 1 or int(ch219.get("act", 0)) > 4 or (ch219.get("choices", []) as Array).is_empty():
+			ok219 = false
+	_assert_true(ok219, "StoryManager defines all 20 sequential chapters across Acts I-IV with valid choices")
+
+	# 220. All 20 chapters trigger and resolve cleanly without error
+	var s220: IslandSimulation = IslandSimulation.new(2200)
+	var ok220: bool = true
+	for ci220 in range(1, 21):
+		s220.trigger_story_chapter(ci220)
+		var r220: Dictionary = s220.resolve_story_choice(0)
+		if not bool(r220.get("ok", false)):
+			ok220 = false
+	_assert_true(ok220 and s220.unlocked_chapters.size() == 20, "All 20 story chapters trigger and resolve cleanly")
+
+	# 221. StoryManager.DRAMA_EVENTS defines 12 unique short-drama events with >= 2 choices each
+	var ok221: bool = StoryManager.DRAMA_EVENTS.size() == 12
+	var seen_d221: Dictionary = {}
+	for dr221 in StoryManager.DRAMA_EVENTS:
+		var did221: String = String(dr221.get("id", ""))
+		if did221.is_empty() or seen_d221.has(did221) or (dr221.get("choices", []) as Array).size() < 2:
+			ok221 = false
+		seen_d221[did221] = true
+	_assert_true(ok221, "StoryManager defines 12 unique viral short-drama events with multi-choice outcomes")
+
+	# 222. trigger_drama_event & resolve_drama_choice apply rewards, drama_seen, story_log & clear state
+	var s222: IslandSimulation = IslandSimulation.new(2220)
+	var g0_222: int = s222.gold
+	var td222: Dictionary = s222.trigger_drama_event()
+	var act222: String = s222.pending_ui_action
+	var rd222: Dictionary = s222.resolve_drama_choice(0)
+	_assert_true(
+		bool(td222["ok"]) and act222 == "open_drama" and bool(rd222["ok"])
+		and s222.active_drama.is_empty() and s222.drama_seen.size() == 1
+		and s222.gold >= g0_222 and not s222.story_log.is_empty(),
+		"Short-drama event triggers open_drama UI, applies rewards, logs history, and marks drama_seen"
+	)
+
+	# 223. StoryManager.ALBUM_MILESTONES defines 10 milestones & unlock_album_entry deduplicates
+	var s223: IslandSimulation = IslandSimulation.new(2230)
+	var u1_223: bool = s223.unlock_album_entry("first_pit_jackpot")
+	var u2_223: bool = s223.unlock_album_entry("first_pit_jackpot")
+	_assert_true(
+		StoryManager.ALBUM_MILESTONES.size() == 10 and u1_223 and not u2_223 and s223.album_entries.size() == 1,
+		"Decade Photo Album defines 10 milestones and deduplicates unlocks cleanly"
+	)
+
+	# 224. StoryManager.LIFE_ENDINGS defines all 5 healing life endings with full metadata
+	var expected_ends224: Array = ["EndingHarborMaster", "EndingFloatTycoon", "EndingRighteousSoul", "EndingWarmFamily", "EndingTideLegend"]
+	var ok224: bool = StoryManager.LIFE_ENDINGS.size() == 5
+	for eid224 in expected_ends224:
+		var ed224: Dictionary = StoryManager.get_ending_def(String(eid224))
+		if String(ed224.get("id", "")) != String(eid224) or String(ed224.get("quote", "")).is_empty():
+			ok224 = false
+	_assert_true(ok224, "StoryManager defines all 5 healing life endings with titles, bodies, and philosophical quotes")
+
+	# 225. evaluate_life_ending selects EndingHarborMaster for balanced 6-hall + married + Lv.5+ captain
+	var s225: IslandSimulation = IslandSimulation.new(2250)
+	for h225 in HarborRestorationSystem.HALLS:
+		s225.restoration_state[String(h225["id"])] = [true, true, true]
+	s225.boat_tier = 6
+	s225.romance_state["spouse_id"] = "villager_lan"
+	s225.life_values = {"righteous": 80, "tycoon": 75, "warmth": 78}
+	_assert_true(s225.evaluate_life_ending() == "EndingHarborMaster", "evaluate_life_ending selects EndingHarborMaster for balanced 6-hall married captain")
+
+	# 226. evaluate_life_ending selects EndingFloatTycoon for high-tycoon floating city mogul
+	var s226: IslandSimulation = IslandSimulation.new(2260)
+	s226.gold = 3500
+	s226.life_values = {"righteous": 20, "tycoon": 120, "warmth": 25}
+	_assert_true(s226.evaluate_life_ending() == "EndingFloatTycoon", "evaluate_life_ending selects EndingFloatTycoon for high-tycoon mogul")
+
+	# 227. evaluate_life_ending selects EndingWarmFamily for married high-warmth hearth builder
+	var s227: IslandSimulation = IslandSimulation.new(2270)
+	s227.romance_state["spouse_id"] = "villager_xiyue"
+	s227.life_values = {"righteous": 20, "tycoon": 25, "warmth": 130}
+	_assert_true(s227.evaluate_life_ending() == "EndingWarmFamily", "evaluate_life_ending selects EndingWarmFamily for married high-warmth path")
+
+	# 228. evaluate_life_ending selects EndingRighteousSoul for high-righteous village guardian
+	var s228: IslandSimulation = IslandSimulation.new(2280)
+	for hidx228 in range(3):
+		s228.restoration_state[String(HarborRestorationSystem.HALLS[hidx228]["id"])] = [true, true, true]
+	s228.life_values = {"righteous": 140, "tycoon": 25, "warmth": 30}
+	_assert_true(s228.evaluate_life_ending() == "EndingRighteousSoul", "evaluate_life_ending selects EndingRighteousSoul for high-righteous guardian")
+
+	# 229. evaluate_life_ending selects EndingTideLegend for 24/24 full Seafood Codex + Boat Lv.5+
+	var s229: IslandSimulation = IslandSimulation.new(2290)
+	s229.boat_tier = 5
+	for sid229 in ItemDatabase.SEAFOOD_CODEX_IDS:
+		s229.seafood_caught[String(sid229)] = 1
+	_assert_true(s229.evaluate_life_ending() == "EndingTideLegend", "evaluate_life_ending selects EndingTideLegend for 24/24 codex & Boat Lv.5+")
+
+	# 230. trigger_decade_ending gates before 6 halls & Year 4, and triggers ending cleanly once qualified
+	var s230: IslandSimulation = IslandSimulation.new(2300)
+	var fail230: Dictionary = s230.trigger_decade_ending()
+	for h230 in HarborRestorationSystem.HALLS:
+		s230.restoration_state[String(h230["id"])] = [true, true, true]
+	var ok230: Dictionary = s230.trigger_decade_ending()
+	_assert_true(
+		not bool(fail230["ok"]) and bool(ok230["ok"])
+		and s230.end_state.begins_with("Ending")
+		and s230.life_ending_id == s230.end_state
+		and ("decade_gala_finale" in s230.album_entries),
+		"trigger_decade_ending enforces 6-hall/Year-4 gate and sets life_ending_id & decade_gala_finale album"
+	)
+
+	# 231. ProceduralAudio routes all 5 Ending* states to reunion_ending track
+	var pa231: ProceduralAudio = ProceduralAudio.new()
+	var s231: IslandSimulation = IslandSimulation.new(2310)
+	var ok231: bool = true
+	for eid231 in expected_ends224:
+		s231.end_state = String(eid231)
+		if pa231.select_track_for_context(s231, false) != "reunion_ending":
+			ok231 = false
+	pa231.free()
+	_assert_true(ok231, "ProceduralAudio routes all 5 Ending* Life Endings to reunion_ending soundtrack")
+
+	# 232. SaveManager v17 full round-trip preserves ALL M2-M4 state & floating building production fields
+	var s232_a: IslandSimulation = IslandSimulation.new(2320)
+	s232_a.boat_tier = 6
+	s232_a.romance_state = {"dating_ids": ["villager_lan"], "engaged_id": "", "spouse_id": "villager_lan", "wedding_day": 40, "last_spouse_day": 41}
+	s232_a.restoration_state["old_pier_monument"] = [true, true, true]
+	s232_a.shrine_prayer = "star_tide"
+	s232_a.drama_seen = ["drama_01_net_jackpot", "drama_05_mermaid_pearl"]
+	s232_a.album_entries = ["floating_base_born", "island_wedding"]
+	s232_a.life_ending_id = "EndingHarborMaster"
+	s232_a.vortex_spots[0]["ready"] = false
+	s232_a.vortex_spots[0]["respawn_h"] = 123.5
+	s232_a.buildings.append({
+		"id": 9701, "type": "AquacultureCage", "x": shallow_pt169.x, "z": shallow_pt169.y, "y": 0.0, "dur": 100.0,
+		"net_stock": 2, "net_prog": 0.5, "cage_item": "BluefinTuna", "cage_prog": 0.75, "proc_ready": 1, "proc_prog": 0.25,
+	})
+	var ser232: Dictionary = SaveManager.serialize_sim(s232_a)
+	var s232_b: IslandSimulation = IslandSimulation.new(2321)
+	var ok232: bool = SaveManager.deserialize_sim(s232_b, ser232)
+	var fb232: Dictionary = s232_b.buildings[-1]
+	_assert_true(
+		ok232 and int(ser232["version"]) == 17 and s232_b.boat_tier == 6
+		and String(s232_b.romance_state["spouse_id"]) == "villager_lan"
+		and HarborRestorationSystem.is_hall_complete(s232_b, "old_pier_monument")
+		and s232_b.shrine_prayer == "star_tide"
+		and s232_b.drama_seen.size() == 2 and s232_b.album_entries.size() == 2
+		and s232_b.life_ending_id == "EndingHarborMaster"
+		and not bool(s232_b.vortex_spots[0]["ready"])
+		and String(fb232.get("cage_item", "")) == "BluefinTuna" and absf(float(fb232.get("cage_prog", 0.0)) - 0.75) < 0.01,
+		"SaveManager v17 round-trips boat_tier=6, romance, 6 halls, prayers, dramas, album, vortexes, and floating cage state"
+	)
+
+	# 233. SaveManager v14 -> v17 migration preserves v14 progress & seeds TieZhu/XiaoYu/vortexes/halls
+	var leg233: Dictionary = ser232.duplicate(true)
+	leg233["version"] = 14
+	leg233.erase("vortex_spots")
+	leg233.erase("romance_state")
+	leg233.erase("restoration_state")
+	leg233.erase("shrine_prayer")
+	leg233.erase("drama_seen")
+	leg233.erase("album_entries")
+	leg233.erase("life_ending_id")
+	var v14_map233: Dictionary = leg233["villagers"].duplicate(true)
+	v14_map233.erase("villager_tiezhu")
+	v14_map233.erase("villager_xiaoyu")
+	leg233["villagers"] = v14_map233
+	var s233: IslandSimulation = IslandSimulation.new(2330)
+	var ok233: bool = SaveManager.deserialize_sim(s233, leg233)
+	_assert_true(
+		ok233 and s233.villagers.size() == 10 and s233.vortex_spots.size() == 3
+		and s233.restoration_state.size() == 6 and s233.romance_state.has("spouse_id"),
+		"SaveManager v14->v17 migration cleanly upgrades legacy saves with 10 villagers, 3 vortexes, 6 halls & romance state"
+	)
+
+	# 234. SaveManager boat_tier clamping handles corrupt out-of-range tiers (0 / 99 -> 1 / 6)
+	var bad_lo234: Dictionary = ser232.duplicate(true)
+	bad_lo234["boat_tier"] = 0
+	var bad_hi234: Dictionary = ser232.duplicate(true)
+	bad_hi234["boat_tier"] = 99
+	var s234_lo: IslandSimulation = IslandSimulation.new(2340)
+	var s234_hi: IslandSimulation = IslandSimulation.new(2341)
+	SaveManager.deserialize_sim(s234_lo, bad_lo234)
+	SaveManager.deserialize_sim(s234_hi, bad_hi234)
+	_assert_true(s234_lo.boat_tier == 1 and s234_hi.boat_tier == 6, "SaveManager clamps corrupt boat_tier cleanly into 1..6")
+
+	# 235. SaveManager.record_ending persists all 5 Ending* Life Endings in meta file
+	var meta_dir235: String = "/tmp/castaway_v5_meta_test"
+	DirAccess.make_dir_recursive_absolute(meta_dir235)
+	for eid235 in expected_ends224:
+		SaveManager.record_ending(String(eid235), 224, meta_dir235)
+	var meta235: Dictionary = SaveManager.load_meta(meta_dir235)
+	var unl235: Array = meta235.get("unlocked_endings", [])
+	var ok235: bool = true
+	for eid235 in expected_ends224:
+		if not (String(eid235) in unl235):
+			ok235 = false
+	_assert_true(ok235, "SaveManager.record_ending persists all 5 v5.0 Healing Life Endings across sessions")
+
+	# 236. SurvivalHUD instantiates and opens restoration, villagers, build (floating tab), handbook (4 tabs) & drama cleanly
+	var s236: IslandSimulation = IslandSimulation.new(2360)
+	s236.trigger_drama_event()
+	var hud236: SurvivalHUD = SurvivalHUD.new()
+	hud236.animate_transitions = false
+	hud236.setup(s236)
+	hud236.toggle_modal("restoration")
+	var r_vis236: bool = hud236._restoration_modal.visible
+	hud236.toggle_modal("villagers")
+	var v_live236: int = 0
+	for vc236 in hud236._villagers_grid.get_children():
+		if not vc236.is_queued_for_deletion():
+			v_live236 += 1
+	var v_vis236: bool = hud236._villagers_modal.visible and v_live236 == 10
+	hud236.toggle_modal("build")
+	hud236._build_tab = 1
+	hud236.refresh_build_menu()
+	var b_cnt236: int = 0
+	for bc236 in hud236._build_grid.get_children():
+		if not bc236.is_queued_for_deletion():
+			b_cnt236 += 1
+	hud236.toggle_modal("handbook")
+	hud236._handbook_tab = 3
+	hud236.refresh_handbook()
+	var alb_cnt236: int = 0
+	for ac236 in hud236._handbook_box.get_children():
+		if not ac236.is_queued_for_deletion():
+			alb_cnt236 += 1
+	hud236.toggle_modal("drama")
+	var dr_vis236: bool = hud236._story_modal.visible
+	hud236.free()
+	_assert_true(
+		r_vis236 and v_vis236 and b_cnt236 == 6 and alb_cnt236 > 0 and dr_vis236,
+		"SurvivalHUD opens restoration, 10-villager directory, 6-item Floating Base tab, Decade Album, and drama modal cleanly"
+	)
+
+	# 237. All Boat Lv.1-6 sprites and floating building sprites resolve non-null via SpriteLibrary
+	var ok237: bool = true
+	for t237 in range(1, 7):
+		if SpriteLibrary.get_tex(FloatingBaseSystem.get_boat_sprite(t237)) == null:
+			ok237 = false
+	for fb237 in FloatingBaseSystem.FLOATING_BUILDING_TYPES:
+		if SpriteLibrary.get_building_tex(String(fb237)) == null:
+			ok237 = false
+	_assert_true(ok237, "All 6 boat tiers and 6 floating buildings resolve valid sprites through SpriteLibrary")
+
+	# 238. check_story_milestones unlocks milestone chapters across Acts II-IV cleanly
+	var s238: IslandSimulation = IslandSimulation.new(2380)
+	s238.unlocked_chapters = [1, 2, 3, 4, 5, 6, 7]
+	s238.boat_tier = 3
+	s238.check_story_milestones() # Ch.8
+	s238.active_story = {}
+	s238.romance_state["spouse_id"] = "villager_lan"
+	s238.check_story_milestones() # Ch.10
+	s238.active_story = {}
+	s238.restoration_state["old_pier_monument"] = [true, true, true]
+	s238.check_story_milestones() # Ch.11
+	s238.active_story = {}
+	s238.reputation = 150
+	s238.check_story_milestones() # Ch.12
+	s238.active_story = {}
+	s238.day = 90
+	s238.check_story_milestones() # Ch.13
+	_assert_true(
+		s238.is_chapter_unlocked(8) and s238.is_chapter_unlocked(10)
+		and s238.is_chapter_unlocked(11) and s238.is_chapter_unlocked(12) and s238.is_chapter_unlocked(13),
+		"check_story_milestones automatically unlocks Act II-III chapters (Ch.8, 10, 11, 12, 13) on progression"
+	)
+
+	# 239. Full 24-species Seafood Codex tracking counts 24/24 accurately
+	var s239: IslandSimulation = IslandSimulation.new(2390)
+	for sid239 in ItemDatabase.SEAFOOD_CODEX_IDS:
+		s239._record_seafood(String(sid239), 1)
+	_assert_true(s239.get_codex_count() == 24, "Seafood Codex tracks all 24 seasonal & deep-sea species accurately (24/24)")
+
+	# 240. get_story_progress reports full v5.0 telemetry (20 chapters, 12 dramas, 10 album milestones)
+	var s240: IslandSimulation = IslandSimulation.new(2400)
+	s240.unlocked_chapters = [1, 2, 3]
+	s240.drama_seen = ["drama_01_net_jackpot"]
+	s240.album_entries = ["first_pit_jackpot", "first_love"]
+	var prog240: Dictionary = StoryManager.get_story_progress(s240)
+	_assert_true(
+		int(prog240["total_chapters"]) == 20 and int(prog240["chapter"]) == 3
+		and int(prog240["total_dramas"]) == 12 and int(prog240["dramas_seen"]) == 1
+		and int(prog240["total_album"]) == 10 and int(prog240["album_count"]) == 2,
+		"StoryManager.get_story_progress accurately reports 20 chapters, 12 dramas, and 10 album milestones"
 	)
 
 	SpriteLibrary.clear_caches()

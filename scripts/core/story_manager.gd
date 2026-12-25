@@ -2,14 +2,20 @@ class_name StoryManager
 extends RefCounted
 
 # ==============================================================================
-# 《强哥的一生 · 潮起十年渔港梦》叙事与人生哲理数据库（M1 第一幕：破浪少年）
-# 保留 6 处海岸潮汐记忆坐标 + 5 章第一幕完整剧本（每项抉择累积三维人生底色）
+# 《强哥的一生 · 潮起十年渔港梦》完整四幕 20 章剧本 + 12 短剧事件 + 5 大治愈结局 + 十年相册
 # ==============================================================================
 
 const LIFE_VALUE_LABELS: Dictionary = {
 	"righteous": "守义初心",
 	"tycoon": "商海魄力",
 	"warmth": "烟火温情",
+}
+
+const ACT_TITLES: Dictionary = {
+	1: "第一幕 · 破浪少年（Ch.1–5）",
+	2: "第二幕 · 爆红与成家（Ch.6–10）",
+	3: "第三幕 · 浮城浪峰（Ch.11–15）",
+	4: "第四幕 · 潮汐归心（Ch.16–20）",
 }
 
 # 6 处海岸「潮汐记忆」坐标与人生感悟文案
@@ -64,8 +70,9 @@ const TIDE_ECHOES: Array = [
 	},
 ]
 
-# 第一幕《破浪少年》（Ch.1 ~ Ch.5）—— 融入赶海盘坑打脸短剧与轻治愈人生哲理
+# 完整四幕 20 章主线剧情（每章融合赶海短剧爽感与温暖人生哲理）
 const CHAPTERS: Array = [
+	# ================= 第一幕：破浪少年（Ch.1–5） =================
 	{
 		"id": "ch1_awakening",
 		"chapter_num": 1,
@@ -131,12 +138,424 @@ const CHAPTERS: Array = [
 		"speaker": "渔港乡亲们",
 		"portrait": "portrait_npc_lan",
 		"body": "北岛老灯塔重新扫出温暖金光，电台里传来全海域渔船此起彼伏的鸣笛欢呼！\n主岛码头灯火通明：小岚端来刚起锅的海鲜大餐，阿木大叔擦亮了造船刨，连嘴硬的大金链都红着脸竖起了大拇指：\n「强哥，从一条破舢板到名震群岛，这只是你精彩人生的第一幕！接下来——水上浮城、四季大典与更广阔的深海，正等着咱们呢！」",
-		"summary": "点亮北岛灯塔完成《强哥的一生》第一幕逆袭答卷，全村共庆启新程。",
+		"summary": "点亮北岛灯塔完成第一幕破浪逆袭，全村共庆启新程。",
 		"choices": [
-			{"label": "「来，大伙儿一起吃顿热乎杂鱼汤，明天继续出海！」", "reply": "满港欢笑声伴着海浪拍岸——真正的成功，是有家、有友、有海风。", "san_bonus": 30.0, "gift_item": "", "gift_amt": 0, "value_key": "warmth", "value_pts": 20},
-			{"label": "「全村齐心，咱们把老渔港建成群岛第一海港！」", "reply": "灯塔金光映亮强哥坚定的眼神，新的黄金篇章正徐徐展开！", "san_bonus": 30.0, "gift_item": "", "gift_amt": 0, "value_key": "righteous", "value_pts": 20},
+			{"label": "「来，大伙儿一起吃顿热乎杂鱼汤，明天继续出海！」", "reply": "满港欢笑声伴着海浪拍岸——真正的成功，是有家、有友、有海风。", "san_bonus": 30.0, "gift_item": "", "gift_amt": 0, "value_key": "warmth", "value_pts": 18},
+			{"label": "「全村齐心，咱们把老渔港建成群岛第一海港！」", "reply": "灯塔金光映亮强哥坚定的眼神，第二幕黄金篇章正徐徐展开！", "san_bonus": 30.0, "gift_item": "", "gift_amt": 0, "value_key": "righteous", "value_pts": 18},
 		],
 	},
+	# ================= 第二幕：爆红与成家（Ch.6–10） =================
+	{
+		"id": "ch6_floating_dream",
+		"chapter_num": 6,
+		"act": 2,
+		"title": "第六章 · 铁柱归来与水上蓝图",
+		"speaker": "铁柱（憨直发小 · 浮城工头）",
+		"portrait": "portrait_npc_tiezhu",
+		"body": "发小铁柱扛着一捆松木与浮桶大步走上北坡，黝黑的脸上满是笑意：\n「强哥！岸上地皮有限，可咱家门前这一整片浅海蓝湾宽着呢！按 [B] 切换到【水上浮城】页，先铺海上浮台，再架漂流网墙和深海网箱——咱们把日子直接盖在海面上！」\n「人啊，有时候换个角度看世界，原本挡路的海水，也能变成托起梦想的基石。」",
+		"summary": "铁柱献策在浅海开拓水上浮城，开启自动化渔业基建之路。",
+		"choices": [
+			{"label": "「好主意！咱们先铺海上浮台和漂流网墙！」", "reply": "铁柱拍着胸脯送来一批沉船木板与草绳。商海魄力 +14！", "san_bonus": 22.0, "gift_item": "Plank", "gift_amt": 3, "value_key": "tycoon", "value_pts": 14},
+			{"label": "「兄弟齐心，这片水上新家咱俩一块儿敲起来！」", "reply": "铁柱嘿嘿直笑，塞给你两卷结实草绳。守义初心 +14！", "san_bonus": 24.0, "gift_item": "Rope", "gift_amt": 3, "value_key": "righteous", "value_pts": 14},
+		],
+	},
+	{
+		"id": "ch7_viral_stream",
+		"chapter_num": 7,
+		"act": 2,
+		"title": "第七章 · 百万围观的海景直播间",
+		"speaker": "小渔（海洋博士主播）",
+		"portrait": "portrait_npc_xiaoyu",
+		"body": "海景直播亭刚亮起环形柔光灯，镜头里强哥一铲子盘出活蹦乱跳的巨蟹与鲍鱼，直播间在线人数瞬间飙破十万！\n海洋博士「小渔」推了推圆框眼镜，笑着举起相机：\n「强哥，大伙爱看你赶海，不只是为了看爆窝，更是羡慕你眼里没有焦虑、手里沾着海风的真实生活！不过流量越热，咱越得守住不抓幼苗的底线呀。」",
+		"summary": "与小渔联手开启赶海直播爆红全网，流量之下坚守生态初心。",
+		"choices": [
+			{"label": "立下规矩：直播间只卖足斤成鱼，小苗一律放生大海", "reply": "弹幕满屏点赞「强哥格局大了」！守义初心 +16！", "san_bonus": 24.0, "gift_item": "SeafoodGiftBox", "gift_amt": 1, "value_key": "righteous", "value_pts": 16},
+			{"label": "趁热度推出「强哥严选海味礼盒」，打响渔港招牌", "reply": "礼盒订单瞬间爆满，商船行情大涨！商海魄力 +16！", "san_bonus": 22.0, "gift_item": "SeafoodGiftBox", "gift_amt": 1, "value_key": "tycoon", "value_pts": 16},
+		],
+	},
+	{
+		"id": "ch8_diesel_roar",
+		"chapter_num": 8,
+		"act": 2,
+		"title": "第八章 · 柴油机轰鸣破浪而出",
+		"speaker": "老巴顿（退休老船长）",
+		"portrait": "portrait_npc_barton",
+		"body": "当强哥升级出「柴油渔船」与「远洋拖网船」，低沉有力的引擎声震醒了沉睡多年的海港。\n老巴顿扶着船舷望向海面旋转的幽蓝深渊涡流，目光炯炯：\n「小船长，涡流下面藏着蓝鳍金枪鱼与松叶蟹王，也藏着最凶的暗涌。记住——真正的好舵手不是从不害怕，而是心里装着岸上等他的人，所以更懂得何时进退。」",
+		"summary": "渔船迈入柴油拖网时代，向三大深海涡流发起初次探险。",
+		"choices": [
+			{"label": "「谨记前辈教诲，安全满载才是真本事！」", "reply": "老巴顿赞许颔首，赠你一份远洋干粮。守义初心 +15！", "san_bonus": 24.0, "gift_item": "DriedFish", "gift_amt": 2, "value_key": "righteous", "value_pts": 15},
+			{"label": "「开足马力，我要把三大涡流的海王全收进图鉴！」", "reply": "海风猎猎，船头劈开白浪！商海魄力 +15！", "san_bonus": 22.0, "gift_item": "FreshWaterBottle", "gift_amt": 2, "value_key": "tycoon", "value_pts": 15},
+		],
+	},
+	{
+		"id": "ch9_pearl_confession",
+		"chapter_num": 9,
+		"act": 2,
+		"title": "第九章 · 夕阳潮畔的定情贝",
+		"speaker": "小岚 / 汐月 / 小渔",
+		"portrait": "portrait_npc_lan",
+		"body": "不知从哪天起，强哥出海前总有人默默往行囊里塞热茶，归航时码头边总有一盏晃动的暖灯。\n阿木大叔眨眨眼打趣道：「傻小子，感情和潮汐一样，涨满 6♥ 就该递上【定情珍珠贝】，满 10♥ 盖好抗风木屋就该送上【潮汐誓约戒】啦！船再大，也总得有个叫『家』的泊位。」",
+		"summary": "潮畔心动，懂得事业之外最珍贵的是有人共看日落与潮汐。",
+		"choices": [
+			{"label": "「是啊，愿得一人心，共守这片温柔海湾！」", "reply": "晚霞染红海面，一颗澄澈的定情珍珠仿佛已在心间发光。烟火温情 +20！", "san_bonus": 28.0, "gift_item": "BerryTea", "gift_amt": 2, "value_key": "warmth", "value_pts": 20},
+			{"label": "「我要把水上浮城与木屋都修得漂漂亮亮，给TA最好的家！」", "reply": "有担当的男人最帅！烟火温情 +15，守义初心 +10！", "san_bonus": 26.0, "gift_item": "Plank", "gift_amt": 3, "value_key": "warmth", "value_pts": 15},
+		],
+	},
+	{
+		"id": "ch10_island_wedding",
+		"chapter_num": 10,
+		"act": 2,
+		"title": "第十章 · 红绸十里的海岛喜宴",
+		"speaker": "全村乡亲们",
+		"portrait": "portrait_npc_xiaoyu",
+		"body": "海风吹拂着满街扶桑花门，十位乡亲欢声笑语地围坐长桌：阿木大叔敲响礼锣，大金链豪气包了个大红包，阿橘脖子上系着小红花蹲在蛋糕旁打转！\n钟声悠扬，强哥牵起挚爱之手望向大海：\n「二十多岁时以为人生是单枪匹马闯天下；三十岁才懂，最踏实的幸福，是有人陪你把寻常柴米油盐过成诗。」",
+		"summary": "在全村祝福中成家立业，完成第二幕《爆红与成家》的人生跃迁。",
+		"choices": [
+			{"label": "「敬海风，敬乡亲，更敬愿意陪我走过四季的你！」", "reply": "全场响起经久不息的掌声与海鸥鸣唱！烟火温情 +24！", "san_bonus": 35.0, "gift_item": "WeddingCake", "gift_amt": 1, "value_key": "warmth", "value_pts": 24},
+			{"label": "「成家只是新起点，明天起咱们共同复兴整座老渔港！」", "reply": "乡亲们齐声叫好，老渔港的明天充满希望！守义初心 +22！", "san_bonus": 30.0, "gift_item": "SeafoodFeast", "gift_amt": 1, "value_key": "righteous", "value_pts": 22},
+		],
+	},
+	# ================= 第三幕：浮城浪峰（Ch.11–15） =================
+	{
+		"id": "ch11_old_shrine_vow",
+		"chapter_num": 11,
+		"act": 3,
+		"title": "第十一章 · 老渔港六大复兴殿堂",
+		"speaker": "阿木大叔（老造船木匠）",
+		"portrait": "portrait_npc_mu",
+		"body": "主岛东湾坡地上，青瓦红灯的「老渔港海神祠」静静伫立，石碑上刻着老渔村最辉煌时的六座地标——石碑、集市、船坞、海神祠、茶楼、主灯塔。\n阿木大叔摩挲着斑驳石刻叹道：「强哥，按 [K] 就能查看六大复兴殿堂的收集清单。咱们若能把这六座殿堂一一重修起来，老渔港的魂就真正活过来啦！」",
+		"summary": "立誓重修老渔港六大复兴殿堂，将个人财富化作全村百年的共同福祉。",
+		"choices": [
+			{"label": "「一根木、一颗贝，我带全村把六座殿堂全修回来！」", "reply": "海神祠石灯微微发亮，守义初心 +18！", "san_bonus": 25.0, "gift_item": "Rope", "gift_amt": 3, "value_key": "righteous", "value_pts": 18},
+			{"label": "「修好集市与龙骨船坞，咱就能造深海母船赚大钱！」", "reply": "复兴与致富齐头并进！商海魄力 +18！", "san_bonus": 22.0, "gift_item": "ScrapMetal", "gift_amt": 2, "value_key": "tycoon", "value_pts": 18},
+		],
+	},
+	{
+		"id": "ch12_tycoon_buyout",
+		"chapter_num": 12,
+		"act": 3,
+		"title": "第十二章 · 外海资本的收购暗潮",
+		"speaker": "海味姐（豪爽拍卖商）",
+		"portrait": "portrait_npc_haiwei",
+		"body": "随着强哥的水上浮城名声大噪，外海财团派人开出天价支票，想买断整片潮汐滩涂改建成封闭私家俱乐部，还放言『渔民给点遣散费搬走就行』。\n大金链这回竟然第一个跳出来拍桌子骂走掮客！海味姐笑着望向强哥：\n「强哥，大笔热钱摆在眼前，你是守住乡亲世代赶海的根，还是跟资本谈条件借力打力？」",
+		"summary": "拒绝外海资本吞并渔村滩涂，大金链彻底蜕变与全村同仇敌忾。",
+		"choices": [
+			{"label": "当场撕掉收购契约：「老渔港是乡亲们的根，多少钱都不卖！」", "reply": "全村欢呼雷动，大金链红着眼圈喊『强哥敞亮』！守义初心 +22！", "san_bonus": 28.0, "gift_item": "AncientCoinBox", "gift_amt": 1, "value_key": "righteous", "value_pts": 22},
+			{"label": "拒绝买断但签下「强哥渔港海鲜独家供货协议」，反客为主！", "reply": "既保住渔村又拿下全海域最高溢价！商海魄力 +22！", "san_bonus": 26.0, "gift_item": "SeafoodGiftBox", "gift_amt": 2, "value_key": "tycoon", "value_pts": 22},
+		],
+	},
+	{
+		"id": "ch13_autumn_typhoon",
+		"chapter_num": 13,
+		"act": 3,
+		"title": "第十三章 · 秋日超级台风大抢险",
+		"speaker": "铁柱（浮城工头）",
+		"portrait": "portrait_npc_tiezhu",
+		"body": "那年秋天，十年一遇的超级台风夹着巨浪直扑海湾！浅海浮台的缆绳发出刺耳咯吱声，全村渔船危在旦夕。\n铁柱大喊：「强哥！我已把全村老小安顿进抗风木屋，但浮城网箱和渔船必须有人顶浪加固！」\n那一夜，十位乡亲披着雨衣手拉手在灯塔光柱下筑起人墙——风再狂，吹不散人心齐聚的光。",
+		"summary": "直面十年一遇强台风危机，全村十人风雨同舟守护浮城与家园。",
+		"choices": [
+			{"label": "优先抢救乡亲们的渔船与木屋，浮城损了再重盖", "reply": "风暴过后全村无一人受伤，大家自发替你修好了浮台！守义初心 +24！", "san_bonus": 28.0, "gift_item": "Plank", "gift_amt": 5, "value_key": "righteous", "value_pts": 24},
+			{"label": "启动柴油拖网船顶浪牵引护住整座水上浮城！", "reply": "奇迹般保住全部网箱与加工坊！商海魄力 +24！", "san_bonus": 26.0, "gift_item": "Tarp", "gift_amt": 2, "value_key": "tycoon", "value_pts": 24},
+		],
+	},
+	{
+		"id": "ch14_shrine_miracle",
+		"chapter_num": 14,
+		"act": 3,
+		"title": "第十四章 · 海神祠亮灯与星潮回响",
+		"speaker": "铃兰婆婆（温泉守岛人）",
+		"portrait": "portrait_npc_linglan",
+		"body": "台风退去后的第一个满月夜，「潮汐海神祠」青瓦上的铜铃无风自鸣，整片海湾如镜面般退开罕见大潮，漫天蓝色荧光从南礁一路铺到家门口。\n铃兰婆婆轻声道：「敬畏大海的人，大海也会温柔回报。现在你可以随时在海神祠祈愿【大退潮】或【星潮夜】了。」",
+		"summary": "风暴之后见彩虹，海神祠重光，体悟人与大海和谐共生的哲理。",
+		"choices": [
+			{"label": "为全村祈愿年年风调雨顺、出海平安归来", "reply": "温柔海风拂过发梢，星光落满双肩。烟火温情 +20！", "san_bonus": 30.0, "gift_item": "PearlOyster", "gift_amt": 2, "value_key": "warmth", "value_pts": 20},
+			{"label": "记下星潮规律，带领舰队远征北极深海龙涡！", "reply": "深海航道豁然开朗！商海魄力 +20！", "san_bonus": 26.0, "gift_item": "GiantAbalone", "gift_amt": 1, "value_key": "tycoon", "value_pts": 20},
+		],
+	},
+	{
+		"id": "ch15_mothership_launch",
+		"chapter_num": 15,
+		"act": 3,
+		"title": "第十五章 · 龙骨船坞与深海母船下水",
+		"speaker": "阿木大叔 & 老巴顿",
+		"portrait": "portrait_npc_barton",
+		"body": "龙骨大船坞的木屑飞舞了整整一个季节，当「深海母船」与传说级「十年灯塔旗舰」的龙骨稳稳滑入碧海，全岛爆发出震天欢呼！\n阿木大叔眼眶湿润：「强哥，我打了一辈子船，今天终于造出了能照亮整片群岛的大船！」\n从当年一条漏水破舢板，到今日浮城连片、巨舰扬帆——第三幕《浮城浪峰》，圆满落幕！",
+		"summary": "龙骨船坞重兴，深海母船下水，完成从渔民到群岛船王的史诗蜕变。",
+		"choices": [
+			{"label": "「大叔，船头铭牌刻上咱全村十个人的名字！」", "reply": "这艘船承载着整座海岛的梦想！守义初心 +22！", "san_bonus": 30.0, "gift_item": "BluefinTuna", "gift_amt": 1, "value_key": "righteous", "value_pts": 22},
+			{"label": "「扬帆深海龙涡，让二十四种海王齐聚图鉴！」", "reply": "深海母船鸣笛启航！商海魄力 +22！", "san_bonus": 28.0, "gift_item": "CoralTrout", "gift_amt": 1, "value_key": "tycoon", "value_pts": 22},
+		],
+	},
+	# ================= 第四幕：潮汐归心（Ch.16–20） =================
+	{
+		"id": "ch16_village_teahouse",
+		"chapter_num": 16,
+		"act": 4,
+		"title": "第十六章 · 茶楼一壶旧时光",
+		"speaker": "小岚（海风小厨娘）",
+		"portrait": "portrait_npc_lan",
+		"body": "乡亲议事茶楼落成那晚，炉火暖融融地煮着海盐花茶。十位乡亲细数这几年的变迁：\n阿浪考出了大副执照，汐月的群岛画集火遍大陆，小渔的海洋保护站挂上了牌，大金链改行做了童叟无欺的诚信海产馆老板。\n小岚笑着替你添茶：「强哥，你看——当初那个被嘲笑的穷小子，如今成了所有人心里最靠得住的港湾。」",
+		"summary": "议事茶楼落成，看见身边每个人都因你的善意与努力变得更好。",
+		"choices": [
+			{"label": "「不是我照亮大家，是大家一起把我从低谷托了起来。」", "reply": "满座温热笑声，杯中花茶香气四溢。烟火温情 +24！", "san_bonus": 32.0, "gift_item": "BerryTea", "gift_amt": 2, "value_key": "warmth", "value_pts": 24},
+			{"label": "「再接再厉，咱们把最后一座主灯塔也点亮！」", "reply": "众人举杯相约十年大典！守义初心 +22！", "san_bonus": 28.0, "gift_item": "PearlChowder", "gift_amt": 1, "value_key": "righteous", "value_pts": 22},
+		],
+	},
+	{
+		"id": "ch17_abyss_king",
+		"chapter_num": 17,
+		"act": 4,
+		"title": "第十七章 · 深海龙涡的终极海王",
+		"speaker": "小渔（海洋博士主播）",
+		"portrait": "portrait_npc_xiaoyu",
+		"body": "北极深海龙涡翻涌着翡翠色暗流，强哥驾着旗舰亲手起网，阳光下银光万丈的「蓝鳍金枪鱼」与「七彩东星斑」跃出水面！\n小渔激动得连拍几十张照片，随即轻声感叹：\n「强哥，大海把最罕见的奇珍都藏在最深的风浪里——就像人生，走过最难的坑洼，才配得上最辽阔的晴空。」",
+		"summary": "征服深海龙涡收获传说级海王，体悟历经风浪后的从容与辽阔。",
+		"choices": [
+			{"label": "留下一枚鱼鳞标本放进博物馆，余下设全村海王宴！", "reply": "渔港史上最豪气的全村海鲜宴开席啦！烟火温情 +20！", "san_bonus": 30.0, "gift_item": "TunaSashimi", "gift_amt": 1, "value_key": "warmth", "value_pts": 20},
+			{"label": "拿去码头压轴竞价，创下老渔港百年最高成交纪录！", "reply": "商船与商队轰动群岛！商海魄力 +22！", "san_bonus": 28.0, "gift_item": "BluefinTuna", "gift_amt": 1, "value_key": "tycoon", "value_pts": 22},
+		],
+	},
+	{
+		"id": "ch18_passing_torch",
+		"chapter_num": 18,
+		"act": 4,
+		"title": "第十八章 · 给年轻渔民的一把赶海耙",
+		"speaker": "阿浪（年轻大副）",
+		"portrait": "portrait_npc_lang",
+		"body": "退潮的南滩上，几个刚回村创业的年轻人正对着泥洼大坑犯愁。强哥走过去，把自己用得发亮的第一把赶海铁耙递了过去，就像当年阿木大叔递给他小渔舟那样。\n阿浪笑着拍下这一幕：「强哥，你看——潮水退了又涨，渔村的故事就这样一代代传下去啦。」",
+		"summary": "将第一把赶海耙传给新一代返乡青年，初心如潮代代相传。",
+		"choices": [
+			{"label": "手把手教他们看水泡、辨潮汐，倾囊相授不藏私", "reply": "年轻人深深鞠躬，守义初心 +24！", "san_bonus": 30.0, "gift_item": "GoldenDragonLobster", "gift_amt": 1, "value_key": "righteous", "value_pts": 24},
+			{"label": "邀他们加入水上浮城合作社，共享渠道与码头", "reply": "渔港合作社越做越红火！商海魄力 +20，守义初心 +10！", "san_bonus": 28.0, "gift_item": "SeafoodGiftBox", "gift_amt": 1, "value_key": "tycoon", "value_pts": 20},
+		],
+	},
+	{
+		"id": "ch19_sunset_cat",
+		"chapter_num": 19,
+		"act": 4,
+		"title": "第十九章 · 暮色港湾与老友阿橘",
+		"speaker": "橘猫「阿橘」",
+		"portrait": "cat_idle",
+		"body": "十年光阴悄然流过，当年那个毛绒绒追螃蟹的小橘猫「阿橘」，如今成了整座渔港最受宠的荣誉港长，依旧每天准时趴在强哥脚边晒夕阳。\n海浪一遍遍轻拍木栈道，所有争执、失意、拼搏与狂欢，都在这一刻沉淀成无比清澈的宁静。\n你忽然懂得：所谓传奇人生，不过是把平凡的每一天，都活得热气腾腾、问心无愧。",
+		"summary": "与相伴十年的阿橘共赏渔港日落，心境澄明，静候十年大典。",
+		"choices": [
+			{"label": "给阿橘剥一只鲜甜烤虾，静静听完这一整场潮声", "reply": "阿橘满足地呼噜起来，金色余晖洒满港湾。烟火温情 +26！", "san_bonus": 35.0, "gift_item": "CookedFish", "gift_amt": 2, "value_key": "warmth", "value_pts": 26},
+			{"label": "站起身整理好船长披风，准备迎接明天的十年灯火大典！", "reply": "千帆列阵，整座老渔港都在等待强哥的荣耀时刻！", "san_bonus": 32.0, "gift_item": "PearlOyster", "gift_amt": 2, "value_key": "righteous", "value_pts": 24},
+		],
+	},
+	{
+		"id": "ch20_decade_gala",
+		"chapter_num": 20,
+		"act": 4,
+		"title": "第二十章 · 潮起十年灯火大典",
+		"speaker": "老渔港全体乡亲",
+		"portrait": "portrait_npc_mu",
+		"body": "十年主灯塔彻夜长明，整片群岛的渔船点亮灯笼连成星海！\n十位乡亲、挚爱伴侣与橘猫阿橘齐聚海神祠前，共同举杯致敬强哥走过的十年：\n从漏水破舢板、南滩第一口泥洼大坑，到水上浮城、深海龙涡、六座复兴殿堂……\n此刻，你的人生底色已然绘就——随时可在【老渔港复兴殿堂 [K]】开启你的专属《强哥十年人生终章》！（达成终章后仍可继续自由漫游海岛哦）",
+		"summary": "二十章完整史诗圆满收官，开启五大治愈人生终章与永恒海岛漫游。",
+		"choices": [
+			{"label": "「敬这片养育我的蔚蓝大海——强哥的故事，永不散场！」", "reply": "礼花升空映亮整片群岛！已解锁《十年灯火大典》终章仪式！", "san_bonus": 40.0, "gift_item": "WeddingCake", "gift_amt": 1, "value_key": "warmth", "value_pts": 20},
+			{"label": "「千帆归港，灯火长明——我随时准备见证我的人生答卷！」", "reply": "可在【复兴殿堂 [K]】或直接触发终章证书，记录十年辉煌！", "san_bonus": 40.0, "gift_item": "SeafoodFeast", "gift_amt": 1, "value_key": "righteous", "value_pts": 20},
+		],
+	},
+]
+
+# 12 个爆款赶海短剧 / 人生百态随机互动事件（高情绪价值 + 哲理抉择）
+const DRAMA_EVENTS: Array = [
+	{
+		"id": "drama_01_fake_crab",
+		"title": "短剧 · 码头绑绳秤风波",
+		"speaker": "大金链 & 游客",
+		"portrait": "portrait_npc_jin",
+		"body": "外地游客质疑码头有黑心商贩拿粗湿草绳压秤卖蟹，人群议论纷纷！你正好提着刚盘出的肥青蟹路过，所有镜头都对准了强哥。",
+		"choices": [
+			{"label": "当场剪断所有草绳裸称，立牌『强哥摊位少一两赔十』", "reply": "游客拍手叫绝，视频登上本地热搜！声望+18，守义初心+12，赏金+95金！", "gold": 95, "rep": 18, "value_key": "righteous", "value_pts": 12, "gift_item": "BlueCrab", "gift_amt": 1},
+			{"label": "借势推销自家透明礼盒装海鲜，顺手签下大单", "reply": "口碑与销量双丰收！金币+130，声望+10，商海魄力+12！", "gold": 130, "rep": 10, "value_key": "tycoon", "value_pts": 12, "gift_item": "", "gift_amt": 0},
+		],
+	},
+	{
+		"id": "drama_02_grandma_oyster",
+		"title": "短剧 · 泥坑底的百年老蚝",
+		"speaker": "海味姐",
+		"portrait": "portrait_npc_haiwei",
+		"body": "大退潮时你在礁石缝挖出一只罕见百年老蚝王，富商出高价想买去做摆件，旁边老渔婆却说这是她老伴当年放养在礁湾的纪念贝。",
+		"choices": [
+			{"label": "婉拒富商，把老蚝王轻轻放回礁湾并赠老渔婆一碗热汤", "reply": "海味姐红着眼竖起大拇指！烟火温情+14，守义初心+10，声望+20！", "gold": 60, "rep": 20, "value_key": "warmth", "value_pts": 14, "gift_item": "PearlOyster", "gift_amt": 1},
+			{"label": "给老渔婆拍下高清留念照，高价拍出老蚝并分她一半养老金", "reply": "两全其美的智慧！金币+160，商海魄力+12！", "gold": 160, "rep": 12, "value_key": "tycoon", "value_pts": 12, "gift_item": "", "gift_amt": 0},
+		],
+	},
+	{
+		"id": "drama_03_baby_turtle",
+		"title": "短剧 · 被渔网缠住的小海龟",
+		"speaker": "小渔",
+		"portrait": "portrait_npc_xiaoyu",
+		"body": "漂流网墙拦住了一只被废弃尼龙绳缠住鳍的小海龟！小渔举着镜头紧张地看着你，直播间十万观众屏住了呼吸。",
+		"choices": [
+			{"label": "立刻停工小心剪断缠绳、涂药放生大海", "reply": "小海龟回头吐了个泡泡游向深蓝！直播间狂刷暖心，守义初心+15，声望+22！", "gold": 80, "rep": 22, "value_key": "righteous", "value_pts": 15, "gift_item": "SeaUrchin", "gift_amt": 2},
+			{"label": "顺手发起『清理海漂垃圾公益直播』，号召全网守护海洋", "reply": "公益直播爆火获颁海岛环保补贴！金币+140，烟火温情+12！", "gold": 140, "rep": 16, "value_key": "warmth", "value_pts": 12, "gift_item": "", "gift_amt": 0},
+		],
+	},
+	{
+		"id": "drama_04_city_chef",
+		"title": "短剧 · 挑剔米其林主厨来踢馆",
+		"speaker": "小岚",
+		"portrait": "portrait_npc_lan",
+		"body": "城里来的傲慢美食博主嗤笑小渔村只有土味大排档，挑衅说如果强哥和小岚能端出一道让他惊艳的海鲜，他就免费宣传三天！",
+		"choices": [
+			{"label": "用刚出水的海胆与青椰炖一碗极鲜暖汤，朴实见真章", "reply": "主厨喝完沉默良久，鞠躬致歉并狂赞！声望+20，烟火温情+14，奖励+120金！", "gold": 120, "rep": 20, "value_key": "warmth", "value_pts": 14, "gift_item": "UniBowl", "gift_amt": 1},
+			{"label": "直接上满汉级现切金枪鱼拼盘，用顶级食材震慑全场", "reply": "美食博主当场签下长期采购单！金币+185，商海魄力+14！", "gold": 185, "rep": 14, "value_key": "tycoon", "value_pts": 14, "gift_item": "", "gift_amt": 0},
+		],
+	},
+	{
+		"id": "drama_05_jin_bet",
+		"title": "短剧 · 大金链的倒立洗头赌约",
+		"speaker": "大金链",
+		"portrait": "portrait_npc_jin",
+		"body": "大金链听说你盘深坑又出了沉船青花瓷，死鸭子嘴硬说肯定是假的，还当众立下赌约：『要是海味姐验出真货，我当场给全村买单请吃烤鱼！』",
+		"choices": [
+			{"label": "笑眯眯亮出青花瓷底款，请大金链兑现全村烤鱼宴！", "reply": "大金链愿赌服输哈哈大笑，全村吃得开心极了！烟火温情+14，金币+110！", "gold": 110, "rep": 16, "value_key": "warmth", "value_pts": 14, "gift_item": "CookedFish", "gift_amt": 3},
+			{"label": "大度免了倒立，拉大金链入股一起做深海礼盒分销", "reply": "表哥从此死心塌地跟强哥干！金币+175，商海魄力+15！", "gold": 175, "rep": 15, "value_key": "tycoon", "value_pts": 15, "gift_item": "", "gift_amt": 0},
+		],
+	},
+	{
+		"id": "drama_06_drift_bottle",
+		"title": "短剧 · 十年前的许愿漂流瓶",
+		"speaker": "汐月",
+		"portrait": "portrait_npc_xiyue",
+		"body": "汐月在东礁白沙滩捡到一只缠满贝壳的玻璃瓶，里面是十年前一个失意上班族写的纸条：『好想逃离格子间，去海边看一次完整的日出。』",
+		"choices": [
+			{"label": "回信装进新瓶子，并在直播间邀请有缘人来老渔港免费喝茶", "reply": "无数打工人留言『被强哥治愈了』！烟火温情+16，声望+18！", "gold": 90, "rep": 18, "value_key": "warmth", "value_pts": 16, "gift_item": "BerryTea", "gift_amt": 2},
+			{"label": "顺势推出『海岛疗愈赶海周末游』，带动全村民宿创收", "reply": "游客络绎不绝！金币+165，商海魄力+14！", "gold": 165, "rep": 14, "value_key": "tycoon", "value_pts": 14, "gift_item": "", "gift_amt": 0},
+		],
+	},
+	{
+		"id": "drama_07_broken_pump",
+		"title": "短剧 · 铁柱深夜修坏水泵",
+		"speaker": "铁柱",
+		"portrait": "portrait_npc_tiezhu",
+		"body": "铁柱为了帮邻居老伯早点盘干鱼塘，累得手滑摔裂了水泵外壳，正满头大汗蹲在木栈道边愧疚地要掏私房钱赔你。",
+		"choices": [
+			{"label": "笑着拍拍他肩膀：『机器坏了能修，帮乡亲的情分最金贵！』", "reply": "铁柱感动得连夜给你打了两箱优质木板！守义初心+16，木板+4！", "gold": 60, "rep": 14, "value_key": "righteous", "value_pts": 16, "gift_item": "Plank", "gift_amt": 4},
+			{"label": "拉铁柱一起拆解改良水泵进水口，顺便升级效率", "reply": "因祸得福摸索出高效改造方案！金币+135，商海魄力+12！", "gold": 135, "rep": 12, "value_key": "tycoon", "value_pts": 12, "gift_item": "ScrapMetal", "gift_amt": 2},
+		],
+	},
+	{
+		"id": "drama_08_cat_treasure",
+		"title": "短剧 · 阿橘刨出古币小匣",
+		"speaker": "橘猫「阿橘」",
+		"portrait": "cat_idle",
+		"body": "午后阿橘在椰林树根下疯狂刨沙，竟叼出一只沉甸甸的旧铜匣，里面还有半张老船长写给渔村小学的捐资助学清单！",
+		"choices": [
+			{"label": "按老船长遗愿修缮渔村图书角，给阿橘加餐三条烤鱼", "reply": "孩子们在海风里朗朗读书，守义初心+18，声望+22！", "gold": 75, "rep": 22, "value_key": "righteous", "value_pts": 18, "gift_item": "CookedFish", "gift_amt": 2},
+			{"label": "请海味姐鉴定古币并把部分收益存入渔港建设基金", "reply": "老船长的善念与渔港发展兼得！金币+190，商海魄力+12！", "gold": 190, "rep": 14, "value_key": "tycoon", "value_pts": 12, "gift_item": "", "gift_amt": 0},
+		],
+	},
+	{
+		"id": "drama_09_fog_rescue",
+		"title": "短剧 · 迷雾海道紧急拖船",
+		"speaker": "老巴顿",
+		"portrait": "portrait_npc_barton",
+		"body": "傍晚翡翠迷雾突降，一艘外地观光小艇引擎熄火困在暗礁边发出求救信号，眼看就要错过今天的黄金退潮盘坑时段！",
+		"choices": [
+			{"label": "二话不说放弃盘坑，驾船点亮船灯冲进迷雾把人拖回港", "reply": "获救游客感激涕零送上重谢与锦旗！守义初心+20，金币+150，声望+24！", "gold": 150, "rep": 24, "value_key": "righteous", "value_pts": 20, "gift_item": "Rope", "gift_amt": 2},
+			{"label": "呼叫老巴顿与舰队船员协同救援，自己高效调度全场", "reply": "团队默契大增，零损失完成救援！金币+140，商海魄力+14！", "gold": 140, "rep": 18, "value_key": "tycoon", "value_pts": 14, "gift_item": "", "gift_amt": 0},
+		],
+	},
+	{
+		"id": "drama_10_hot_spring_story",
+		"title": "短剧 · 温泉雾气里的慢哲理",
+		"speaker": "铃兰婆婆",
+		"portrait": "portrait_npc_linglan",
+		"body": "连轴转忙了一周后，铃兰婆婆硬是把强哥按在温泉亭边喝茶：『孩子，你看这海潮，从来不是一直往前冲的，退一退才能蓄满下一次浪花。』",
+		"choices": [
+			{"label": "放下渔网和账本，安心陪婆婆和乡亲泡个暖泉聊家常", "reply": "身心彻底焕然一新！烟火温情+18，心情回满，赠翡翠海皇煲！", "gold": 70, "rep": 12, "value_key": "warmth", "value_pts": 18, "gift_item": "PearlChowder", "gift_amt": 1},
+			{"label": "灵机一动，在茶席上规划起『温泉+赶海』四季旅游路线", "reply": "婆婆笑着点头：『有闲情也有远见！』金币+155，商海魄力+14！", "gold": 155, "rep": 14, "value_key": "tycoon", "value_pts": 14, "gift_item": "", "gift_amt": 0},
+		],
+	},
+	{
+		"id": "drama_11_storm_net",
+		"title": "短剧 · 暴雨前的漂流宝箱潮",
+		"speaker": "阿浪",
+		"portrait": "portrait_npc_lang",
+		"body": "一阵急雨过后，海流卷来大批外海沉船漂流木箱！阿浪跑来报信：『强哥，趁雨停前快抢捞，里面准有好建材和古董！』",
+		"choices": [
+			{"label": "招呼附近没收成的渔民一起平分打捞，见者有份", "reply": "大家干劲翻倍，顺手帮你捞上珍稀瓷瓶！守义初心+16，金币+100！", "gold": 100, "rep": 18, "value_key": "righteous", "value_pts": 16, "gift_item": "Plank", "gift_amt": 4},
+			{"label": "指挥漂流网墙与船队全速截获，精准打包转卖商船", "reply": "半小时净赚一大笔！金币+210，商海魄力+16！", "gold": 210, "rep": 12, "value_key": "tycoon", "value_pts": 16, "gift_item": "", "gift_amt": 0},
+		],
+	},
+	{
+		"id": "drama_12_decade_photo",
+		"title": "短剧 · 渔港全景大合照",
+		"speaker": "小渔 & 汐月",
+		"portrait": "portrait_npc_xiaoyu",
+		"body": "夕阳把整座水上浮城和老渔港镀上一层暖金色。小渔支起三脚架，汐月展开画布，十位乡亲把强哥和阿橘推到最中间喊着『三、二、一——』",
+		"choices": [
+			{"label": "咧嘴大笑比出大拇指：『祝咱们老渔港岁岁平安、年年爆窝！』", "reply": "这一帧笑容被永久珍藏进《强哥十年人生相册》！烟火温情+20，声望+20！", "gold": 120, "rep": 20, "value_key": "warmth", "value_pts": 20, "gift_item": "SeafoodFeast", "gift_amt": 1},
+			{"label": "举起回声海螺高呼：『下一个十年，我们继续向深海进发！』", "reply": "全港欢呼回荡在海天之间！守义初心+16，商海魄力+14！", "gold": 150, "rep": 20, "value_key": "righteous", "value_pts": 16, "gift_item": "", "gift_amt": 0},
+		],
+	},
+]
+
+# 5 大治愈人生终章（按玩家真实玩法路线与人生三维自动评定，皆圆满温暖）
+const LIFE_ENDINGS: Dictionary = {
+	"EndingHarborMaster": {
+		"id": "EndingHarborMaster",
+		"title": "终章 · 十年灯火总舵主",
+		"subtitle": "六殿重兴 · 千帆归心 · 渔港传奇",
+		"badge": "★ 圆满大团圆结局",
+		"accent": Color(0.95, 0.78, 0.30),
+		"body": "十年潮起潮落，六座古老殿堂在强哥手中悉数焕发光彩，十位乡亲各有所成，灯塔旗舰的金色光柱每夜照亮整片群岛。\n从那条人人嘲笑的漏水破舢板出发，你没有被风浪打垮，也没有被名利冲昏头脑——你把一座落寞小渔村，变成了整片大海最温暖、最富饶的灯火港湾。",
+		"quote": "「潮水从不欺负肯弯腰的人；而守住灯火的人，终将成为整片海的归处。」",
+	},
+	"EndingFloatTycoon": {
+		"id": "EndingFloatTycoon",
+		"title": "终章 · 海上浮城王",
+		"subtitle": "商海纵横 · 浮城连天 · 传奇船王",
+		"badge": "◆ 商业传奇结局",
+		"accent": Color(0.28, 0.72, 0.84),
+		"body": "在强哥过人的魄力与远见下，浅海之上矗立起绵延数里的自动化水上浮城：漂流网墙日夜拦截珍宝，深海网箱游满金枪鱼与松叶蟹，直播间里万千食客排队抢购『强哥严选礼盒』。\n昔日嘲笑你的大金链如今成了你最忠实的金牌掌柜，商船汽笛响彻六岛航道——你用双手写就了渔港最热血的商业奇迹！",
+		"quote": "「敢在别人望而却步的深海里造城，才能收获最波澜壮阔的丰年。」",
+	},
+	"EndingRighteousSoul": {
+		"id": "EndingRighteousSoul",
+		"title": "终章 · 守义渔村魂",
+		"subtitle": "重情重义 · 绿水青山 · 乡亲脊梁",
+		"badge": "✓ 守义初心结局",
+		"accent": Color(0.36, 0.74, 0.52),
+		"body": "十年风雨，强哥挡下外海资本吞并、顶住超级台风抢险、放生幼苗守护海龟，把每一份红利都实打实分给老渔港的乡亲们。\n老巴顿把战旗托付于你，阿木大叔逢人便夸你是全岛最厚道的后生。或许财富会被海风吹散，但刻在十位乡亲心坎里的情义，比礁石更长久。",
+		"quote": "「一个人发财只是热闹，带着整座渔村挺直腰杆，才叫真正的根深叶茂。」",
+	},
+	"EndingWarmFamily": {
+		"id": "EndingWarmFamily",
+		"title": "终章 · 烟火海岛家",
+		"subtitle": "挚爱相伴 · 三餐四季 · 岁岁安澜",
+		"badge": "♥ 治愈烟火结局",
+		"accent": Color(0.92, 0.52, 0.48),
+		"body": "暮色降临，抗风木屋的暖黄灯光映在海面上。伴侣端出刚出锅的海鲜暖汤，阿橘打着呼噜蜷在廊下，远处荧光星潮正轻轻吻过白沙滩。\n强哥早就不必再向任何人证明什么了——有爱人并肩看日落，有好友围炉喝花茶，有听不厌的海浪与吃不腻的人间烟火，这便是最好的一生。",
+		"quote": "「走遍六座海岛才明白，人生最珍贵的宝藏，就在亮着灯的那扇窗里。」",
+	},
+	"EndingTideLegend": {
+		"id": "EndingTideLegend",
+		"title": "终章 · 潮汐传奇渔王",
+		"subtitle": "廿四海王 · 深渊龙涡 · 碧海神话",
+		"badge": "★ 满图鉴渔王结局",
+		"accent": Color(0.45, 0.62, 0.94),
+		"body": "从南滩第一口爆出锦绣大青龙的泥洼大坑，到北极深海龙涡里跃出水面的蓝鳍金枪鱼与七彩东星斑——整整二十四种四季奇珍尽数收进强哥的航海图鉴！\n群岛之间流传着你的名字：只要退潮号角响起、旗舰灯柱亮起，大海总会向这位最懂潮汐的传奇渔王敞开它的宝库。",
+		"quote": "「读懂潮起潮落的节拍，每一片海浪都在替你鼓掌。」",
+	},
+}
+
+# 10 张《强哥十年人生相册》里程碑留影
+const ALBUM_MILESTONES: Array = [
+	{"id": "first_pit_jackpot", "title": "南滩第一口爆窝大坑", "caption": "锦绣大青龙破泥而出，强哥人生逆袭的第一声号角！", "icon": "item_golden_lobster"},
+	{"id": "first_auction_win", "title": "码头竞价打脸大金链", "caption": "海味姐豪气抬价，大金链看着真货直挠头！", "icon": "portrait_npc_haiwei"},
+	{"id": "floating_base_born", "title": "水上浮城第一块浮台", "caption": "在湛蓝浅海上亲手搭起梦想新天地。", "icon": "floating_deck"},
+	{"id": "diesel_boat_launch", "title": "柴油拖网船破浪启航", "caption": "告别破舢板，向着深海涡流全速进发！", "icon": "boat_lv3_diesel"},
+	{"id": "first_love", "title": "潮畔定情珍珠贝", "caption": "夕阳下的海风见证了最温柔的心动瞬间。", "icon": "item_pearl_brooch"},
+	{"id": "island_wedding", "title": "全村见证的海岛婚礼", "caption": "红绸十里、海鸥齐鸣，从此有家有爱有归处。", "icon": "item_wedding_cake"},
+	{"id": "first_hall_restored", "title": "首座复兴殿堂重光", "caption": "百年老渔港重新亮起第一盏复兴之灯。", "icon": "harbor_shrine"},
+	{"id": "vortex_conqueror", "title": "深海涡流满载海王", "caption": "在幽蓝暗流中起网传说级深海巨物！", "icon": "deep_vortex"},
+	{"id": "harbor_fully_restored", "title": "六大殿堂全面复兴", "caption": "老码头、集市、船坞、海神祠、茶楼、主灯塔尽复辉煌！", "icon": "boat_lv6_flagship"},
+	{"id": "decade_gala_finale", "title": "潮起十年灯火大典", "caption": "千帆归港，十位乡亲与阿橘共庆强哥的传奇十年！", "icon": "item_bluefin_tuna"},
 ]
 
 
@@ -162,11 +581,54 @@ static func get_chapter(ch_num: int) -> Dictionary:
 	return {}
 
 
+static func get_drama_event(drama_id: String) -> Dictionary:
+	for ev in DRAMA_EVENTS:
+		if String(ev["id"]) == drama_id:
+			return ev
+	return {}
+
+
 static func get_echo_def(echo_id: String) -> Dictionary:
 	for e in TIDE_ECHOES:
 		if e["id"] == echo_id:
 			return e
 	return {}
+
+
+static func get_ending_def(ending_id: String) -> Dictionary:
+	return LIFE_ENDINGS.get(ending_id, LIFE_ENDINGS["EndingHarborMaster"])
+
+
+static func evaluate_life_ending(sim: IslandSimulation) -> String:
+	var halls: int = HarborRestorationSystem.get_completed_count(sim)
+	var codex_cnt: int = sim.get_codex_count()
+	var married: bool = not String(sim.romance_state.get("spouse_id", "")).is_empty()
+	var floating_cnt: int = FloatingBaseSystem.count_floating_buildings(sim)
+	var lv: Dictionary = sim.life_values
+	var r_v: int = int(lv.get("righteous", 0))
+	var t_v: int = int(lv.get("tycoon", 0))
+	var w_v: int = int(lv.get("warmth", 0))
+
+	# Full 24/24 codex fishing legend takes spotlight if codex complete & boat >= 5
+	if codex_cnt >= ItemDatabase.SEAFOOD_CODEX_IDS.size() and sim.boat_tier >= 5:
+		return "EndingTideLegend"
+	# Grand Harbor Master when all 6 halls restored AND balanced high achievement
+	if halls >= 6 and sim.boat_tier >= 5 and married and abs(r_v - t_v) <= 25 and abs(r_v - w_v) <= 25:
+		return "EndingHarborMaster"
+	# Axis-specific healing endings
+	if t_v >= r_v and t_v >= w_v and (floating_cnt >= 3 or sim.gold >= 1500):
+		return "EndingFloatTycoon"
+	if w_v >= r_v and w_v >= t_v and married:
+		return "EndingWarmFamily"
+	if r_v >= t_v and r_v >= w_v and halls >= 3:
+		return "EndingRighteousSoul"
+	if halls >= 6:
+		return "EndingHarborMaster"
+	if married:
+		return "EndingWarmFamily"
+	if floating_cnt >= 2:
+		return "EndingFloatTycoon"
+	return "EndingRighteousSoul"
 
 
 static func get_story_progress(sim: IslandSimulation) -> Dictionary:
@@ -180,4 +642,8 @@ static func get_story_progress(sim: IslandSimulation) -> Dictionary:
 		"total_chapters": CHAPTERS.size(),
 		"echoes_found": found_cnt,
 		"total_echoes": TIDE_ECHOES.size(),
+		"dramas_seen": sim.drama_seen.size(),
+		"total_dramas": DRAMA_EVENTS.size(),
+		"album_count": sim.album_entries.size(),
+		"total_album": ALBUM_MILESTONES.size(),
 	}
