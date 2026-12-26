@@ -46,7 +46,7 @@ const FESTIVALS: Array = [
 		"name": "开海祈福节",
 		"icon": "raft_sailing",
 		"desc": "全村渔船挂起红绸迎新潮！放生祈愿可得全岛乡亲好感与满帆祝福。",
-		"reward_gold": 80,
+		"reward_gold": 45,
 		"heart_bonus": 6,
 	},
 	{
@@ -56,7 +56,7 @@ const FESTIVALS: Array = [
 		"name": "盘坑盲盒大赛",
 		"icon": "tidal_pit_drained",
 		"desc": "全岛滩涂大退潮！和大金链比拼盘大坑爆窝手艺，赢取渔村金铲奖赏。",
-		"reward_gold": 120,
+		"reward_gold": 60,
 		"heart_bonus": 8,
 	},
 	{
@@ -66,7 +66,7 @@ const FESTIVALS: Array = [
 		"name": "星潮烟花夜",
 		"icon": "item_echo_conch",
 		"desc": "仲夏荧光星潮点亮海湾，和心仪乡亲漫步白沙滩共赏海上烟火。",
-		"reward_gold": 90,
+		"reward_gold": 50,
 		"heart_bonus": 10,
 	},
 	{
@@ -76,7 +76,7 @@ const FESTIVALS: Array = [
 		"name": "海滩烧烤厨王赛",
 		"icon": "seafood_kitchen",
 		"desc": "小岚与海味姐联合评味，端出强哥的拿手海鲜大餐征服全港味蕾！",
-		"reward_gold": 140,
+		"reward_gold": 70,
 		"heart_bonus": 8,
 	},
 	{
@@ -86,7 +86,7 @@ const FESTIVALS: Array = [
 		"name": "秋风肥蟹丰收节",
 		"icon": "item_king_crab",
 		"desc": "金秋膏满蟹肥，渔港收购商云集，肥青蟹与帝王蟹拍出全年最高价。",
-		"reward_gold": 150,
+		"reward_gold": 75,
 		"heart_bonus": 8,
 	},
 	{
@@ -96,7 +96,7 @@ const FESTIVALS: Array = [
 		"name": "群岛乘风赛舟会",
 		"icon": "fishing_sloop",
 		"desc": "驾驶强哥不断进化的渔船绕礁竞速，赢取全海域船长荣誉徽记。",
-		"reward_gold": 180,
+		"reward_gold": 85,
 		"heart_bonus": 10,
 	},
 	{
@@ -106,7 +106,7 @@ const FESTIVALS: Array = [
 		"name": "温泉煮茶围炉夜",
 		"icon": "hot_spring_pool",
 		"desc": "冬日微寒，铃兰婆婆邀全岛在苍青温泉岛围炉煮茶，细数今年得与失。",
-		"reward_gold": 120,
+		"reward_gold": 60,
 		"heart_bonus": 12,
 	},
 	{
@@ -116,7 +116,7 @@ const FESTIVALS: Array = [
 		"name": "跨年灯火大典",
 		"icon": "harbor_lantern",
 		"desc": "渔港千灯齐明，全村齐聚老码头迎新年，见证强哥这一年的成长足迹。",
-		"reward_gold": 220,
+		"reward_gold": 100,
 		"heart_bonus": 12,
 	},
 ]

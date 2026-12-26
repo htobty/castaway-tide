@@ -21,7 +21,7 @@ static func serialize_sim(sim: IslandSimulation) -> Dictionary:
 	var dt: Dictionary = Time.get_datetime_dict_from_system()
 	var saved_at: String = "%02d-%02d %02d:%02d" % [int(dt.get("month", 1)), int(dt.get("day", 1)), int(dt.get("hour", 0)), int(dt.get("minute", 0))]
 	return {
-		"version": 17,
+		"version": 18,
 		"saved_at": saved_at,
 		"day": sim.day,
 		"hour": sim.hour,
@@ -65,6 +65,14 @@ static func serialize_sim(sim: IslandSimulation) -> Dictionary:
 		"barton_blessing": sim.barton_blessing,
 		"tidal_pits": sim.tidal_pits.duplicate(true),
 		"auctions_won": sim.auctions_won,
+		"last_auction_day": sim.last_auction_day,
+		"daily_merchant_sold": sim.daily_merchant_sold,
+		"daily_merchant_day": sim.daily_merchant_day,
+		"auction_sold_counts": sim.auction_sold_counts.duplicate(),
+		"shrine_low_tide_day": sim.shrine_low_tide_day,
+		"next_drama_day": sim.next_drama_day,
+		"pending_payouts": sim.pending_payouts.duplicate(true),
+		"day_snapshot": sim.day_snapshot.duplicate(true),
 		"pits_cleared": sim.pits_cleared,
 		"reputation": sim.reputation,
 		"life_values": sim.life_values.duplicate(true),
@@ -240,6 +248,15 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 	sim.barton_blessing = bool(data.get("barton_blessing", false))
 	sim.active_auction = {}
 	sim.auctions_won = int(data.get("auctions_won", 0))
+	sim.last_auction_day = int(data.get("last_auction_day", -1))
+	sim.daily_merchant_sold = int(data.get("daily_merchant_sold", 0))
+	sim.daily_merchant_day = int(data.get("daily_merchant_day", sim.day))
+	sim.auction_sold_counts = data.get("auction_sold_counts", {}).duplicate() if data.get("auction_sold_counts", {}) is Dictionary else {}
+	sim.shrine_low_tide_day = int(data.get("shrine_low_tide_day", -99))
+	sim.next_drama_day = int(data.get("next_drama_day", sim.day + 3))
+	sim.pending_payouts = data.get("pending_payouts", []).duplicate(true) if data.get("pending_payouts", []) is Array else []
+	sim.day_snapshot = data.get("day_snapshot", {}).duplicate(true) if data.get("day_snapshot", {}) is Dictionary else {}
+	sim.pending_daily_summary = {}
 	sim.pits_cleared = int(data.get("pits_cleared", 0))
 	sim.reputation = int(data.get("reputation", 0))
 	sim.last_festival_day = int(data.get("last_festival_day", 0))
@@ -277,6 +294,8 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 				dst_v["pts"] = int(src_v.get("pts", dst_v["pts"]))
 				dst_v["last_talk_day"] = int(src_v.get("last_talk_day", 0))
 				dst_v["last_gift_day"] = int(src_v.get("last_gift_day", 0))
+				dst_v["gift_week"] = int(src_v.get("gift_week", -1))
+				dst_v["gift_week_count"] = int(src_v.get("gift_week_count", 0))
 				dst_v["quest_done"] = bool(src_v.get("quest_done", false))
 				dst_v["event2_done"] = bool(src_v.get("event2_done", false))
 				dst_v["event4_done"] = bool(src_v.get("event4_done", false))
@@ -307,6 +326,7 @@ static func deserialize_sim(sim: IslandSimulation, data: Dictionary) -> bool:
 		sim.romance_state["spouse_id"] = String(src_rs.get("spouse_id", ""))
 		sim.romance_state["wedding_day"] = int(src_rs.get("wedding_day", 0))
 		sim.romance_state["last_spouse_day"] = int(src_rs.get("last_spouse_day", 0))
+		sim.romance_state["dating_since"] = int(src_rs.get("dating_since", 0))
 	sim.restoration_state = HarborRestorationSystem.build_initial_state()
 	if data.has("restoration_state") and typeof(data["restoration_state"]) == TYPE_DICTIONARY:
 		for hk in sim.restoration_state.keys():

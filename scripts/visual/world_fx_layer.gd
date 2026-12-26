@@ -465,6 +465,14 @@ func _draw() -> void:
 		var txt_w: float = font.get_string_size(short_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x if font != null else 48.0
 		var badge_w: float = 34.0 + txt_w + 14.0
 		var badge_h: float = 30.0
+		var xf_e: Transform2D = get_global_transform_with_canvas()
+		var vp_e: Vector2 = get_viewport_rect().size
+		var sx_e: float = maxf(0.01, xf_e.x.length())
+		var sy_e: float = maxf(0.01, xf_e.y.length())
+		var scr_e: Vector2 = xf_e * p2
+		var cx_e: float = clampf(scr_e.x, 16.0 + badge_w * 0.5 * sx_e, vp_e.x - 16.0 - badge_w * 0.5 * sx_e)
+		var cy_e: float = clampf(scr_e.y, 16.0 + badge_h * sy_e, vp_e.y - 94.0)
+		p2 += Vector2((cx_e - scr_e.x) / sx_e, (cy_e - scr_e.y) / sy_e)
 		var br: Rect2 = Rect2(p2 - Vector2(badge_w * 0.5, badge_h), Vector2(badge_w, badge_h))
 
 		_draw_rounded_pill(Rect2(br.position + Vector2(0, 3.0), br.size), 15.0, Color(0.12, 0.10, 0.07, 0.22), Color(0, 0, 0, 0), 0.0)
@@ -481,7 +489,7 @@ func _draw() -> void:
 		draw_circle(ec, 10.0, Color("#3E8285"))
 		var f_key: Font = num_font if num_font != null else font
 		if f_key != null:
-			draw_string(f_key, ec + Vector2(-3.8, 4.2), "E", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#FAF6EC"))
+			draw_string(f_key, ec + Vector2(-3.8, 4.2), "E", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#FAF6EC"))
 		if font != null:
 			draw_string(font, br.position + Vector2(31.0, 20.0), short_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#2D261F"))
 
@@ -536,13 +544,13 @@ func _draw() -> void:
 			var cw: float = font.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 			var cap_r: Rect2 = Rect2(bar_c + Vector2(-cw * 0.5 - 10.0, -34.0), Vector2(cw + 20.0, 20.0))
 			_draw_rounded_pill(cap_r, 10.0, Color(0.985, 0.968, 0.930, 0.94), Color("#D4C5AA"), 1.0)
-			draw_string(font, Vector2(cap_r.position.x + 10.0, cap_r.position.y + 14.0), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#2D261F"))
+			draw_string(font, Vector2(cap_r.position.x + 10.0, cap_r.position.y + 14.0), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#2D261F"))
 		if sim.forage_streak >= 1 and font != null:
 			var st_txt: String = "连击 ×%d" % sim.forage_streak
 			var sw: float = font.get_string_size(st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 			var sr: Rect2 = Rect2(bar_c + Vector2(bar_w * 0.5 + 8.0, -10.0), Vector2(sw + 14.0, 20.0))
 			_draw_rounded_pill(sr, 10.0, Color("#F9E7B6"), Color("#D6994B"), 1.1)
-			draw_string(font, Vector2(sr.position.x + 7.0, sr.position.y + 14.0), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7A5314"))
+			draw_string(font, Vector2(sr.position.x + 7.0, sr.position.y + 14.0), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#7A5314"))
 
 
 func _draw_ellipse_ring(center: Vector2, rx: float, ry: float, col: Color, width: float) -> void:

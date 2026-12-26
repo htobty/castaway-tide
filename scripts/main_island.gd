@@ -235,7 +235,7 @@ func _connect_hud_signals() -> void:
 			hud.refresh_inventory()
 	)
 	hud.quick_sleep.connect(func() -> void:
-		var r: Dictionary = sim.sleep_hours(4.0)
+		var r: Dictionary = sim.sleep_rest()
 		audio_synth.play_sfx("pickup" if r["ok"] else "warn")
 	)
 	hud.craft_requested.connect(func(rid: String) -> void:
@@ -776,6 +776,12 @@ func _drain_fx_events() -> void:
 			if absf(float(p.data.get("x", -999.0)) - wx) < 0.8 and absf(float(p.data.get("z", -999.0)) - wz) < 0.8:
 				p.trigger_shake(0.32)
 
+	if sim.pending_ui_action.is_empty() and not sim.pending_daily_summary.is_empty() and not hud.is_any_modal_open() and not hud.is_title_visible() and sim.active_story.is_empty():
+		var sm_d: Dictionary = sim.pending_daily_summary
+		sim.pending_daily_summary = {}
+		hud.open_daily_summary(sm_d)
+	elif sim.pending_ui_action.is_empty() and sim.pending_daily_summary.is_empty() and not sim.active_drama.is_empty() and not hud.is_any_modal_open() and not hud.is_title_visible() and sim.active_story.is_empty():
+		sim.pending_ui_action = "open_drama"
 	if not sim.pending_ui_action.is_empty():
 		var act: String = sim.pending_ui_action
 		sim.pending_ui_action = ""
@@ -1022,7 +1028,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_E, KEY_SPACE:
 				_trigger_interact()
 			KEY_R:
-				var rs: Dictionary = sim.sleep_hours(4.0)
+				var rs: Dictionary = sim.sleep_rest()
 				audio_synth.play_sfx("pickup" if rs["ok"] else "warn")
 			KEY_1:
 				hud.trigger_hotbar_key(0)
@@ -1216,6 +1222,8 @@ func _process(delta: float) -> void:
 					if not mu_v.is_empty():
 						mu_v["bubble_text"] = "强哥！南滩大坑退潮啦，先去盘坑，再按[V]出海~"
 						mu_v["bubble_timer"] = 8.5
+					if sim.day == 1 and not sim.is_chapter_unlocked(1) and sim.active_story.is_empty():
+						sim.trigger_story_chapter(1)
 					if audio_synth != null:
 						audio_synth.play_sfx("chime")
 			if not _timing_action.is_empty():

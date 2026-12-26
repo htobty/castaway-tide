@@ -80,7 +80,7 @@ const CHAPTERS: Array = [
 		"title": "第一章 · 破舢板与大金链",
 		"speaker": "阿木大叔（老造船木匠）",
 		"portrait": "portrait_npc_mu",
-		"body": "二十二岁的强哥刚回到老渔村，势利表哥「大金链」就晃着金链子冷笑：『强子，守着一条漏水破舢板能发什么财？』\n阿木大叔却拍了拍你的肩膀，把修好的小渔舟系在木栈道边，又塞给你一枚祖传回声海螺：\n「别气馁！南滩退潮露出个【泥滩潮汐大坑】，快去亲手盘干它——小船虽破，肯弯腰出海就有风！」",
+		"body": "二十六岁的强哥刚回到老渔村，势利表哥「大金链」就晃着金链子冷笑：『强子，守着一条漏水破舢板能发什么财？』\n阿木大叔却拍了拍你的肩膀，把修好的小渔舟系在木栈道边，又塞给你一枚祖传回声海螺：\n「别气馁！南滩退潮露出个【泥滩潮汐大坑】，快去亲手盘干它——小船虽破，肯弯腰出海就有风！」",
 		"summary": "回乡起点遭大金链嘲讽，得阿木大叔赠船鼓励，迈出盘坑赶海第一步。",
 		"choices": [
 			{"label": "「大叔放心，我凭双手堂堂正正干出名堂！」", "reply": "阿木大叔朗声大笑，递上两根备用木料。守义初心提升了！", "san_bonus": 15.0, "gift_item": "Plank", "gift_amt": 2, "value_key": "righteous", "value_pts": 10},
@@ -359,138 +359,139 @@ const CHAPTERS: Array = [
 	},
 ]
 
-# 12 个爆款赶海短剧 / 人生百态随机互动事件（高情绪价值 + 哲理抉择）
+# 12 个赶海短剧 / 人生百态抉择（v5.1：每个选择都有真实代价，回复不再报数字，增减以小字提示）
+# 字段：gold/rep 可为负；villager_delta = {村民id: 好感点, "*": 全村}；payout_days/payout_gold/payout_rep/payout_text = 延迟回报
 const DRAMA_EVENTS: Array = [
 	{
-		"id": "drama_01_fake_crab",
+		"id": "drama_01_fake_crab", "min_day": 4,
 		"title": "短剧 · 码头绑绳秤风波",
 		"speaker": "大金链 & 游客",
 		"portrait": "portrait_npc_jin",
 		"body": "外地游客质疑码头有黑心商贩拿粗湿草绳压秤卖蟹，人群议论纷纷！你正好提着刚盘出的肥青蟹路过，所有镜头都对准了强哥。",
 		"choices": [
-			{"label": "当场剪断所有草绳裸称，立牌『强哥摊位少一两赔十』", "reply": "游客拍手叫绝，视频登上本地热搜！声望+18，守义初心+12，赏金+95金！", "gold": 95, "rep": 18, "value_key": "righteous", "value_pts": 12, "gift_item": "BlueCrab", "gift_amt": 1},
-			{"label": "借势推销自家透明礼盒装海鲜，顺手签下大单", "reply": "口碑与销量双丰收！金币+130，声望+10，商海魄力+12！", "gold": 130, "rep": 10, "value_key": "tycoon", "value_pts": 12, "gift_item": "", "gift_amt": 0},
+			{"label": "当场剪断自家草绳裸称，立牌『少一两赔十』", "reply": "草绳一剪，秤杆翘得老高。今天少挣了些，可围观的游客记住了你这张脸。大金链铁青着脸挤出了人群。", "gold": -30, "rep": 12, "value_key": "righteous", "value_pts": 10, "villager_delta": {"villager_jin": -6, "villager_haiwei": 8}},
+			{"label": "不掺和，借着人气推销自家透明礼盒", "reply": "礼盒卖得飞快，钱袋子鼓了起来。只是海味姐看你的眼神里，多了点说不清的东西。", "gold": 60, "rep": -6, "value_key": "tycoon", "value_pts": 8, "villager_delta": {"villager_haiwei": -6}},
 		],
 	},
 	{
-		"id": "drama_02_grandma_oyster",
+		"id": "drama_02_grandma_oyster", "min_day": 12,
 		"title": "短剧 · 泥坑底的百年老蚝",
-		"speaker": "海味姐",
-		"portrait": "portrait_npc_haiwei",
-		"body": "大退潮时你在礁石缝挖出一只罕见百年老蚝王，富商出高价想买去做摆件，旁边老渔婆却说这是她老伴当年放养在礁湾的纪念贝。",
+		"speaker": "铃兰婆婆",
+		"portrait": "portrait_npc_linglan",
+		"body": "大退潮时你在礁石缝挖出一只罕见百年老蚝王，富商当场掏钱想买去做摆件。铃兰婆婆却拄着拐杖说，这是她老伴当年亲手放养在礁湾的纪念贝。",
 		"choices": [
-			{"label": "婉拒富商，把老蚝王轻轻放回礁湾并赠老渔婆一碗热汤", "reply": "海味姐红着眼竖起大拇指！烟火温情+14，守义初心+10，声望+20！", "gold": 60, "rep": 20, "value_key": "warmth", "value_pts": 14, "gift_item": "PearlOyster", "gift_amt": 1},
-			{"label": "给老渔婆拍下高清留念照，高价拍出老蚝并分她一半养老金", "reply": "两全其美的智慧！金币+160，商海魄力+12！", "gold": 160, "rep": 12, "value_key": "tycoon", "value_pts": 12, "gift_item": "", "gift_amt": 0},
+			{"label": "婉拒富商，把老蚝王轻轻放回礁湾", "reply": "老蚝沉回礁缝，吐出一串细泡。婆婆没说谢谢，只是那天晚上，把你的汤碗又添满了一次。", "gold": 0, "rep": 8, "value_key": "warmth", "value_pts": 12, "villager_delta": {"villager_linglan": 12}},
+			{"label": "卖给富商，钱货两讫", "reply": "富商满意地把老蚝装进玻璃柜。铃兰婆婆在礁石上坐到了天黑。", "gold": 150, "rep": -8, "value_key": "tycoon", "value_pts": 10, "villager_delta": {"villager_linglan": -14}},
 		],
 	},
 	{
-		"id": "drama_03_baby_turtle",
+		"id": "drama_03_baby_turtle", "min_day": 20,
 		"title": "短剧 · 被渔网缠住的小海龟",
 		"speaker": "小渔",
 		"portrait": "portrait_npc_xiaoyu",
-		"body": "漂流网墙拦住了一只被废弃尼龙绳缠住鳍的小海龟！小渔举着镜头紧张地看着你，直播间十万观众屏住了呼吸。",
+		"body": "退潮正旺，漂流网墙边一只小海龟被废弃尼龙绳缠住了鳍。可泥坑里那窝货眼看就要见底——潮水不等人。小渔举着镜头，紧张地看着你。",
 		"choices": [
-			{"label": "立刻停工小心剪断缠绳、涂药放生大海", "reply": "小海龟回头吐了个泡泡游向深蓝！直播间狂刷暖心，守义初心+15，声望+22！", "gold": 80, "rep": 22, "value_key": "righteous", "value_pts": 15, "gift_item": "SeaUrchin", "gift_amt": 2},
-			{"label": "顺手发起『清理海漂垃圾公益直播』，号召全网守护海洋", "reply": "公益直播爆火获颁海岛环保补贴！金币+140，烟火温情+12！", "gold": 140, "rep": 16, "value_key": "warmth", "value_pts": 12, "gift_item": "", "gift_amt": 0},
+			{"label": "立刻停工，小心剪断缠绳、涂药放生", "reply": "小海龟回头看了你一眼，钻进浪里。等你回到泥坑，潮水已经漫过了坑沿。", "gold": -40, "rep": 10, "value_key": "righteous", "value_pts": 12, "villager_delta": {"villager_xiaoyu": 10}},
+			{"label": "先把这窝货盘完，回头再来救", "reply": "一桶好货到手。等你跑回来，网里只剩一截被咬断的尼龙绳。小渔默默关掉了直播。", "gold": 50, "rep": -8, "value_key": "tycoon", "value_pts": 6, "villager_delta": {"villager_xiaoyu": -10}},
 		],
 	},
 	{
-		"id": "drama_04_city_chef",
-		"title": "短剧 · 挑剔米其林主厨来踢馆",
+		"id": "drama_04_city_chef", "min_day": 30,
+		"title": "短剧 · 挑剔美食博主来踢馆",
 		"speaker": "小岚",
 		"portrait": "portrait_npc_lan",
-		"body": "城里来的傲慢美食博主嗤笑小渔村只有土味大排档，挑衅说如果强哥和小岚能端出一道让他惊艳的海鲜，他就免费宣传三天！",
+		"body": "城里来的傲慢美食博主嗤笑小渔村只有土味大排档，挑衅说如果强哥和小岚能端出一道让他惊艳的海鲜，他就免费宣传三天。",
 		"choices": [
-			{"label": "用刚出水的海胆与青椰炖一碗极鲜暖汤，朴实见真章", "reply": "主厨喝完沉默良久，鞠躬致歉并狂赞！声望+20，烟火温情+14，奖励+120金！", "gold": 120, "rep": 20, "value_key": "warmth", "value_pts": 14, "gift_item": "UniBowl", "gift_amt": 1},
-			{"label": "直接上满汉级现切金枪鱼拼盘，用顶级食材震慑全场", "reply": "美食博主当场签下长期采购单！金币+185，商海魄力+14！", "gold": 185, "rep": 14, "value_key": "tycoon", "value_pts": 14, "gift_item": "", "gift_amt": 0},
+			{"label": "用刚出水的海胆和青椰炖一碗暖汤", "reply": "博主喝完沉默了很久，最后只在视频里写了一句：这是海的味道。小岚在灶台后偷偷笑了。", "gold": -20, "rep": 14, "value_key": "warmth", "value_pts": 10, "villager_delta": {"villager_lan": 10}},
+			{"label": "砸钱上现切金枪鱼拼盘，用顶级食材镇场", "reply": "满桌金光，镜头前很好看，博主连连点头。只是收拾盘子时，小岚一句话也没说。", "gold": -80, "rep": 22, "value_key": "tycoon", "value_pts": 10, "villager_delta": {"villager_lan": -4}},
 		],
 	},
 	{
-		"id": "drama_05_jin_bet",
-		"title": "短剧 · 大金链的倒立洗头赌约",
+		"id": "drama_05_jin_bet", "min_day": 45,
+		"title": "短剧 · 大金链的全村烤鱼赌约",
 		"speaker": "大金链",
 		"portrait": "portrait_npc_jin",
-		"body": "大金链听说你盘深坑又出了沉船青花瓷，死鸭子嘴硬说肯定是假的，还当众立下赌约：『要是海味姐验出真货，我当场给全村买单请吃烤鱼！』",
+		"body": "大金链听说你盘深坑出了沉船青花瓷，死鸭子嘴硬说肯定是假的，还当众立下赌约：『要是海味姐验出真货，我当场请全村吃烤鱼！』结果——是真货。",
 		"choices": [
-			{"label": "笑眯眯亮出青花瓷底款，请大金链兑现全村烤鱼宴！", "reply": "大金链愿赌服输哈哈大笑，全村吃得开心极了！烟火温情+14，金币+110！", "gold": 110, "rep": 16, "value_key": "warmth", "value_pts": 14, "gift_item": "CookedFish", "gift_amt": 3},
-			{"label": "大度免了倒立，拉大金链入股一起做深海礼盒分销", "reply": "表哥从此死心塌地跟强哥干！金币+175，商海魄力+15！", "gold": 175, "rep": 15, "value_key": "tycoon", "value_pts": 15, "gift_item": "", "gift_amt": 0},
+			{"label": "笑眯眯亮出底款，请大金链兑现全村烤鱼宴", "reply": "全村吃得满嘴流油，孩子们追着你喊强哥。大金链掏钱时手都在抖，背地里骂了你三天。", "gold": 0, "rep": 10, "value_key": "warmth", "value_pts": 10, "villager_delta": {"*": 3, "villager_jin": -14}},
+			{"label": "免了赌约，掏本金拉他入股做深海礼盒", "reply": "大金链愣了半天，第一次正儿八经喊了你一声强哥。他拍着胸脯说，三个月后连本带利还你——谁知道呢。", "gold": -100, "rep": 0, "value_key": "tycoon", "value_pts": 12, "villager_delta": {"villager_jin": 16}, "payout_days": 42, "payout_gold": 260, "payout_rep": 6, "payout_text": "大金链拎着一个鼓鼓的信封找上门：『表哥说话算话！』当初那笔入股，连本带利回来了。"},
 		],
 	},
 	{
-		"id": "drama_06_drift_bottle",
+		"id": "drama_06_drift_bottle", "min_day": 60,
 		"title": "短剧 · 十年前的许愿漂流瓶",
 		"speaker": "汐月",
 		"portrait": "portrait_npc_xiyue",
 		"body": "汐月在东礁白沙滩捡到一只缠满贝壳的玻璃瓶，里面是十年前一个失意上班族写的纸条：『好想逃离格子间，去海边看一次完整的日出。』",
 		"choices": [
-			{"label": "回信装进新瓶子，并在直播间邀请有缘人来老渔港免费喝茶", "reply": "无数打工人留言『被强哥治愈了』！烟火温情+16，声望+18！", "gold": 90, "rep": 18, "value_key": "warmth", "value_pts": 16, "gift_item": "BerryTea", "gift_amt": 2},
-			{"label": "顺势推出『海岛疗愈赶海周末游』，带动全村民宿创收", "reply": "游客络绎不绝！金币+165，商海魄力+14！", "gold": 165, "rep": 14, "value_key": "tycoon", "value_pts": 14, "gift_item": "", "gift_amt": 0},
+			{"label": "认真回信装进新瓶，邀请有缘人来老渔港喝茶", "reply": "你把瓶子扔向退潮的海。汐月说，这大概是她见过最浪漫的一件傻事。", "gold": -30, "rep": 6, "value_key": "warmth", "value_pts": 12, "villager_delta": {"villager_xiyue": 10}, "payout_days": 30, "payout_gold": 0, "payout_rep": 14, "payout_text": "一个背着双肩包的年轻人出现在码头，手里攥着你写的那封信：『我来看日出了。』"},
+			{"label": "把纸条印成海报，推出『海岛疗愈赶海游』", "reply": "游客来了一批又一批，民宿天天满房。汐月看着墙上那张海报，轻轻叹了口气。", "gold": 120, "rep": 0, "value_key": "tycoon", "value_pts": 10, "villager_delta": {"villager_xiyue": -8}},
 		],
 	},
 	{
-		"id": "drama_07_broken_pump",
+		"id": "drama_07_broken_pump", "min_day": 75,
 		"title": "短剧 · 铁柱深夜修坏水泵",
 		"speaker": "铁柱",
 		"portrait": "portrait_npc_tiezhu",
-		"body": "铁柱为了帮邻居老伯早点盘干鱼塘，累得手滑摔裂了水泵外壳，正满头大汗蹲在木栈道边愧疚地要掏私房钱赔你。",
+		"body": "铁柱为了帮邻居老伯早点盘干鱼塘，借了你的抽水泵，累得手滑摔裂了外壳。他满头大汗蹲在栈道边，掏出皱巴巴的私房钱要赔你。",
 		"choices": [
-			{"label": "笑着拍拍他肩膀：『机器坏了能修，帮乡亲的情分最金贵！』", "reply": "铁柱感动得连夜给你打了两箱优质木板！守义初心+16，木板+4！", "gold": 60, "rep": 14, "value_key": "righteous", "value_pts": 16, "gift_item": "Plank", "gift_amt": 4},
-			{"label": "拉铁柱一起拆解改良水泵进水口，顺便升级效率", "reply": "因祸得福摸索出高效改造方案！金币+135，商海魄力+12！", "gold": 135, "rep": 12, "value_key": "tycoon", "value_pts": 12, "gift_item": "ScrapMetal", "gift_amt": 2},
+			{"label": "拍拍他肩膀：『机器坏了能修，帮乡亲的情分最金贵』", "reply": "你自己掏钱修好了泵。第二天一早，门口整整齐齐码着一摞他连夜刨好的木板。", "gold": -60, "rep": 6, "value_key": "righteous", "value_pts": 12, "villager_delta": {"villager_tiezhu": 14}, "gift_item": "Plank", "gift_amt": 4},
+			{"label": "照价收下赔款：亲兄弟明算账", "reply": "铁柱把钱数了三遍才递过来。之后好几天，他远远看见你就绕路走。", "gold": 60, "rep": -6, "value_key": "tycoon", "value_pts": 6, "villager_delta": {"villager_tiezhu": -16}},
 		],
 	},
 	{
-		"id": "drama_08_cat_treasure",
+		"id": "drama_08_cat_treasure", "min_day": 90,
 		"title": "短剧 · 阿橘刨出古币小匣",
 		"speaker": "橘猫「阿橘」",
 		"portrait": "cat_idle",
-		"body": "午后阿橘在椰林树根下疯狂刨沙，竟叼出一只沉甸甸的旧铜匣，里面还有半张老船长写给渔村小学的捐资助学清单！",
+		"body": "午后阿橘在椰林树根下疯狂刨沙，叼出一只沉甸甸的旧铜匣——里面是一把古币，还有半张老船长写给渔村小学的捐资清单。",
 		"choices": [
-			{"label": "按老船长遗愿修缮渔村图书角，给阿橘加餐三条烤鱼", "reply": "孩子们在海风里朗朗读书，守义初心+18，声望+22！", "gold": 75, "rep": 22, "value_key": "righteous", "value_pts": 18, "gift_item": "CookedFish", "gift_amt": 2},
-			{"label": "请海味姐鉴定古币并把部分收益存入渔港建设基金", "reply": "老船长的善念与渔港发展兼得！金币+190，商海魄力+12！", "gold": 190, "rep": 14, "value_key": "tycoon", "value_pts": 12, "gift_item": "", "gift_amt": 0},
+			{"label": "按老船长遗愿，拿古币修缮渔村图书角", "reply": "孩子们的读书声从图书角飘出来。阿橘趴在窗台上晒太阳，尾巴一甩一甩。", "gold": -120, "rep": 14, "value_key": "righteous", "value_pts": 15, "villager_delta": {"*": 4}},
+			{"label": "请海味姐鉴定古币，卖个好价钱", "reply": "古币换成了一沓厚厚的钞票。那半张捐资清单，被你夹进了抽屉最底层。", "gold": 180, "rep": -10, "value_key": "tycoon", "value_pts": 10, "villager_delta": {}},
 		],
 	},
 	{
-		"id": "drama_09_fog_rescue",
+		"id": "drama_09_fog_rescue", "min_day": 110,
 		"title": "短剧 · 迷雾海道紧急拖船",
 		"speaker": "老巴顿",
 		"portrait": "portrait_npc_barton",
-		"body": "傍晚翡翠迷雾突降，一艘外地观光小艇引擎熄火困在暗礁边发出求救信号，眼看就要错过今天的黄金退潮盘坑时段！",
+		"body": "傍晚翡翠迷雾突降，一艘外地观光小艇引擎熄火，困在暗礁边发出求救信号。可今天是本季最好的一次大退潮，坑里的货不等人。",
 		"choices": [
-			{"label": "二话不说放弃盘坑，驾船点亮船灯冲进迷雾把人拖回港", "reply": "获救游客感激涕零送上重谢与锦旗！守义初心+20，金币+150，声望+24！", "gold": 150, "rep": 24, "value_key": "righteous", "value_pts": 20, "gift_item": "Rope", "gift_amt": 2},
-			{"label": "呼叫老巴顿与舰队船员协同救援，自己高效调度全场", "reply": "团队默契大增，零损失完成救援！金币+140，商海魄力+14！", "gold": 140, "rep": 18, "value_key": "tycoon", "value_pts": 14, "gift_item": "", "gift_amt": 0},
+			{"label": "放弃盘坑，点亮船灯冲进迷雾把人拖回港", "reply": "你把人拖回港时浑身湿透，退潮早就过了。被救的人握着你的手说，他会记住这座小岛的名字。", "gold": 0, "rep": 16, "value_key": "righteous", "value_pts": 14, "villager_delta": {"villager_barton": 12}, "payout_days": 28, "payout_gold": 150, "payout_rep": 10, "payout_text": "一封盖着外地邮戳的信寄到了渔港，里面有一面锦旗，和一张被救游客全家的合影。"},
+			{"label": "打电话叫海警，自己赶回去盘坑", "reply": "海警两小时后才到，好在人没事。一桶好货到手——只是那天老巴顿一句话也没跟你说。", "gold": 80, "rep": -4, "value_key": "tycoon", "value_pts": 6, "villager_delta": {"villager_barton": -10}},
 		],
 	},
 	{
-		"id": "drama_10_hot_spring_story",
+		"id": "drama_10_hot_spring_story", "min_day": 130,
 		"title": "短剧 · 温泉雾气里的慢哲理",
 		"speaker": "铃兰婆婆",
 		"portrait": "portrait_npc_linglan",
-		"body": "连轴转忙了一周后，铃兰婆婆硬是把强哥按在温泉亭边喝茶：『孩子，你看这海潮，从来不是一直往前冲的，退一退才能蓄满下一次浪花。』",
+		"body": "连轴转忙了一整季，铃兰婆婆硬是把强哥按在温泉亭边喝茶：『孩子，你看这海潮，从来不是一直往前冲的，退一退，才能蓄满下一次浪花。』",
 		"choices": [
-			{"label": "放下渔网和账本，安心陪婆婆和乡亲泡个暖泉聊家常", "reply": "身心彻底焕然一新！烟火温情+18，心情回满，赠翡翠海皇煲！", "gold": 70, "rep": 12, "value_key": "warmth", "value_pts": 18, "gift_item": "PearlChowder", "gift_amt": 1},
-			{"label": "灵机一动，在茶席上规划起『温泉+赶海』四季旅游路线", "reply": "婆婆笑着点头：『有闲情也有远见！』金币+155，商海魄力+14！", "gold": 155, "rep": 14, "value_key": "tycoon", "value_pts": 14, "gift_item": "", "gift_amt": 0},
+			{"label": "放下渔网和账本，陪婆婆和乡亲泡一天暖泉", "reply": "那天什么也没干。夜里你睡得出奇地沉，梦见了小时候的海。", "gold": -50, "rep": 4, "value_key": "warmth", "value_pts": 14, "villager_delta": {"villager_linglan": 10, "villager_mu": 6}},
+			{"label": "灵机一动，在茶席上规划『温泉+赶海』旅游线", "reply": "婆婆叹了口气，给你续上一杯茶：『年轻人，海是追不完的。』", "gold": 100, "rep": 4, "value_key": "tycoon", "value_pts": 10, "villager_delta": {"villager_linglan": -6}},
 		],
 	},
 	{
-		"id": "drama_11_storm_net",
+		"id": "drama_11_storm_net", "min_day": 150,
 		"title": "短剧 · 暴雨前的漂流宝箱潮",
 		"speaker": "阿浪",
 		"portrait": "portrait_npc_lang",
-		"body": "一阵急雨过后，海流卷来大批外海沉船漂流木箱！阿浪跑来报信：『强哥，趁雨停前快抢捞，里面准有好建材和古董！』",
+		"body": "一阵急雨过后，海流卷来大批外海沉船漂流木箱！阿浪跑来报信：『强哥，趁雨停前快抢捞！』码头上几个今年没收成的老渔民也眼巴巴望着海面。",
 		"choices": [
-			{"label": "招呼附近没收成的渔民一起平分打捞，见者有份", "reply": "大家干劲翻倍，顺手帮你捞上珍稀瓷瓶！守义初心+16，金币+100！", "gold": 100, "rep": 18, "value_key": "righteous", "value_pts": 16, "gift_item": "Plank", "gift_amt": 4},
-			{"label": "指挥漂流网墙与船队全速截获，精准打包转卖商船", "reply": "半小时净赚一大笔！金币+210，商海魄力+16！", "gold": 210, "rep": 12, "value_key": "tycoon", "value_pts": 16, "gift_item": "", "gift_amt": 0},
+			{"label": "招呼没收成的渔民一起打捞，见者有份", "reply": "大伙儿你一箱我一箱，雨停时码头上全是笑声。分到你手里的不多，但够用。", "gold": 40, "rep": 10, "value_key": "righteous", "value_pts": 12, "villager_delta": {"*": 3}, "gift_item": "Plank", "gift_amt": 4},
+			{"label": "指挥船队全速截获，打包转卖商船", "reply": "满满一船货。可回港时，那几个老渔民蹲在码头抽烟，谁也没抬头看你。", "gold": 200, "rep": -12, "value_key": "tycoon", "value_pts": 12, "villager_delta": {"*": -4}},
 		],
 	},
 	{
-		"id": "drama_12_decade_photo",
+		"id": "drama_12_decade_photo", "min_day": 190,
 		"title": "短剧 · 渔港全景大合照",
 		"speaker": "小渔 & 汐月",
 		"portrait": "portrait_npc_xiaoyu",
-		"body": "夕阳把整座水上浮城和老渔港镀上一层暖金色。小渔支起三脚架，汐月展开画布，十位乡亲把强哥和阿橘推到最中间喊着『三、二、一——』",
+		"body": "夕阳把整座水上浮城和老渔港镀上一层暖金色。小渔支起三脚架，汐月展开画布，乡亲们把强哥和阿橘推到最中间，喊着『三、二、一——』",
 		"choices": [
-			{"label": "咧嘴大笑比出大拇指：『祝咱们老渔港岁岁平安、年年爆窝！』", "reply": "这一帧笑容被永久珍藏进《强哥十年人生相册》！烟火温情+20，声望+20！", "gold": 120, "rep": 20, "value_key": "warmth", "value_pts": 20, "gift_item": "SeafoodFeast", "gift_amt": 1},
-			{"label": "举起回声海螺高呼：『下一个十年，我们继续向深海进发！』", "reply": "全港欢呼回荡在海天之间！守义初心+16，商海魄力+14！", "gold": 150, "rep": 20, "value_key": "righteous", "value_pts": 16, "gift_item": "", "gift_amt": 0},
+			{"label": "咧嘴大笑比出大拇指：『祝老渔港岁岁平安！』", "reply": "快门落下的瞬间，有人在哭，有人在笑。这张照片后来挂在了茶楼最显眼的位置。", "gold": 0, "rep": 10, "value_key": "warmth", "value_pts": 16, "villager_delta": {"*": 5}, "gift_item": "SeafoodFeast", "gift_amt": 1},
+			{"label": "举起回声海螺高呼：『下一个十年，继续向深海！』", "reply": "喊声惊起一群海鸥。你忽然意识到——自己已经不年轻了。", "gold": 0, "rep": 14, "value_key": "righteous", "value_pts": 10, "villager_delta": {"*": 2}},
 		],
 	},
 ]
@@ -616,7 +617,7 @@ static func evaluate_life_ending(sim: IslandSimulation) -> String:
 	if halls >= 6 and sim.boat_tier >= 5 and married and abs(r_v - t_v) <= 25 and abs(r_v - w_v) <= 25:
 		return "EndingHarborMaster"
 	# Axis-specific healing endings
-	if t_v >= r_v and t_v >= w_v and (floating_cnt >= 3 or sim.gold >= 1500):
+	if t_v >= r_v and t_v >= w_v and floating_cnt >= 3:
 		return "EndingFloatTycoon"
 	if w_v >= r_v and w_v >= t_v and married:
 		return "EndingWarmFamily"

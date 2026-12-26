@@ -759,13 +759,8 @@ func _draw_building() -> void:
 			else:
 				_draw_sprite("raft_docked", 3.1, 0.80, Vector2.ZERO + Vector2(0.0, bob_r), false, sin(anim_time * 1.6) * 0.03)
 			if not is_ghost and not sim.in_raft and sim.player_pos.distance_to(Vector2(float(data.get("x", 0.0)), float(data.get("z", 0.0)))) < 24.0:
-				var fn_r: Font = UITheme.get_serif_bold()
 				var lbl_r: String = "◆ %s [V]" % String(FloatingBaseSystem.get_boat_info(bt_m).get("short", "小渔舟"))
-				var lw_r: float = fn_r.get_string_size(lbl_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-				var r_y: float = -3.45 * S + bob_r
-				draw_rect(Rect2(Vector2(-(lw_r + 14.0) * 0.5, r_y), Vector2(lw_r + 14.0, 22.0)), Color(0.11, 0.34, 0.38, 0.88), true)
-				draw_rect(Rect2(Vector2(-(lw_r + 14.0) * 0.5, r_y), Vector2(lw_r + 14.0, 22.0)), Color(0.62, 0.94, 0.88, 0.82), false, 1.3)
-				draw_string(fn_r, Vector2(-lw_r * 0.5, r_y + 15.5), lbl_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#FAF6EC"))
+				_draw_clamped_badge(-3.45 * S + bob_r + 11.0, lbl_r, Color(0.11, 0.34, 0.38, 0.88), Color(0.62, 0.94, 0.88, 0.82), Color("#FAF6EC"), 1.3)
 		"SeafoodKitchen":
 			if not is_ghost:
 				_draw_radial_glow(Vector2(0.0, -1.2 * S), 4.6 * S, Color(1.0, 0.72, 0.30, 0.065), 16)
@@ -1107,15 +1102,42 @@ func _draw_tidal_pit() -> void:
 		var pp: Vector2 = Vector2(float(data.get("x", 0.0)), float(data.get("z", 0.0)))
 		var dp: float = sim.player_pos.distance_to(pp)
 		if dp >= 5.0 and dp < 20.0:
-			var label_txt: String = ("◆ 抽水 %d/%d" % [st_done, st_tot]) if st_done > 0 else "◆ 潮汐大坑"
-			var fb: Font = UITheme.get_serif_bold()
-			var tw: float = fb.get_string_size(label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-			var bw: float = tw + 18.0
+			var tinfo_l: Dictionary = PitForageSystem.PIT_TIERS.get(String(data.get("tier", "mud_pit")), PitForageSystem.PIT_TIERS["mud_pit"])
+			var req_l: int = int(tinfo_l.get("req_pump", 0))
+			var req_txt: String = "徒手可盘" if req_l == 0 else ("需抽水泵" if req_l == 1 else "需柴油抽水机")
+			if req_l > 0 and pump_lv >= req_l:
+				req_txt = "可抽水"
+			var label_txt: String = ("◆ 抽水 %d/%d" % [st_done, st_tot]) if st_done > 0 else "◆ %s · %s" % [String(data.get("label", "潮汐大坑")), req_txt]
 			var by: float = -2.35 * S - sin(anim_time * 3.0 + seed_v) * 3.0
-			var rect_b: Rect2 = Rect2(Vector2(-bw * 0.5, by - 12.0), Vector2(bw, 22.0))
-			draw_rect(rect_b, Color(0.99, 0.96, 0.88, 0.92), true)
-			draw_rect(rect_b, Color("#C48A30"), false, 1.6)
-			draw_string(fb, Vector2(-tw * 0.5, by + 3.5), label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#4A2E14"))
+			_draw_clamped_badge(by, label_txt, Color(0.99, 0.96, 0.88, 0.92), Color("#C48A30"), Color("#4A2E14"), 1.6)
+
+
+func _draw_clamped_badge(local_cy: float, lbl: String, bg: Color, rim: Color, ink: Color, rim_w: float = 1.5) -> void:
+	var fb: Font = UITheme.get_serif_bold()
+	var tw: float = fb.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	var bw: float = tw + 18.0
+	var bh: float = 22.0
+	var xform: Transform2D = get_global_transform_with_canvas()
+	var vp: Vector2 = get_viewport_rect().size
+	var sc_x: float = maxf(0.01, xform.x.length())
+	var sc_y: float = maxf(0.01, xform.y.length())
+	var scr: Vector2 = xform * Vector2(0.0, local_cy)
+	if scr.x < -30.0 or scr.x > vp.x + 30.0 or scr.y < -20.0 or scr.y > vp.y + 20.0:
+		return
+	var half_w_s: float = bw * 0.5 * sc_x
+	var half_h_s: float = bh * 0.5 * sc_y
+	var cx_s: float = clampf(scr.x, 16.0 + half_w_s, vp.x - 16.0 - half_w_s)
+	var cy_s: float = clampf(scr.y, 16.0 + half_h_s, vp.y - 96.0 - half_h_s)
+	if cx_s - half_w_s < 350.0 and cy_s - half_h_s < 142.0:
+		cy_s = 148.0 + half_h_s
+	if cx_s + half_w_s > vp.x - 344.0 and cy_s - half_h_s < 194.0:
+		cy_s = 200.0 + half_h_s
+	var ox: float = (cx_s - scr.x) / sc_x
+	var oy: float = local_cy + (cy_s - scr.y) / sc_y
+	var rect_b: Rect2 = Rect2(Vector2(ox - bw * 0.5, oy - bh * 0.5), Vector2(bw, bh))
+	draw_rect(rect_b, bg, true)
+	draw_rect(rect_b, rim, false, rim_w)
+	draw_string(fb, Vector2(ox - tw * 0.5, oy + 4.5), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
 
 
 func _draw_harbor_shrine() -> void:
@@ -1130,13 +1152,8 @@ func _draw_harbor_shrine() -> void:
 	var dp: float = sim.player_pos.distance_to(HarborRestorationSystem.HARBOR_SHRINE_POS)
 	if dp >= 5.0 and dp < 24.0:
 		var lbl: String = "◆ 老港复兴殿堂 %d/6 [K]" % done_cnt
-		var fb: Font = UITheme.get_serif_bold()
-		var tw: float = fb.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		var bw: float = tw + 18.0
 		var by: float = -5.6 * S - sin(anim_time * 2.5) * 3.0
-		draw_rect(Rect2(Vector2(-bw * 0.5, by - 12.0), Vector2(bw, 22.0)), Color(0.99, 0.96, 0.89, 0.92), true)
-		draw_rect(Rect2(Vector2(-bw * 0.5, by - 12.0), Vector2(bw, 22.0)), Color("#2D7E76"), false, 1.5)
-		draw_string(fb, Vector2(-tw * 0.5, by + 3.5), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#1D5652"))
+		_draw_clamped_badge(by, lbl, Color(0.99, 0.96, 0.89, 0.92), Color("#2D7E76"), Color("#1D5652"), 1.5)
 
 
 func _draw_deep_vortex() -> void:
@@ -1159,12 +1176,6 @@ func _draw_deep_vortex() -> void:
 	var dp: float = sim.player_pos.distance_to(vp)
 	if dp >= 6.8 and dp < 34.0:
 		var lbl_v: String = "◆ %s (Lv.%d+)" % [String(data.get("name", "深海涡流")), req_b]
-		var fb: Font = UITheme.get_serif_bold()
-		var tw: float = fb.get_string_size(lbl_v, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		var bw: float = tw + 16.0
-		var by: float = -2.8 * S
-		draw_rect(Rect2(Vector2(-bw * 0.5, by - 12.0), Vector2(bw, 22.0)), Color(0.08, 0.24, 0.34, 0.88), true)
-		draw_rect(Rect2(Vector2(-bw * 0.5, by - 12.0), Vector2(bw, 22.0)), Color("#4CE4F2"), false, 1.4)
-		draw_string(fb, Vector2(-tw * 0.5, by + 3.5), lbl_v, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#EBFBFD"))
+		_draw_clamped_badge(-2.8 * S, lbl_v, Color(0.08, 0.24, 0.34, 0.88), Color("#4CE4F2"), Color("#EBFBFD"), 1.4)
 
 

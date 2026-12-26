@@ -127,13 +127,13 @@ const MERCHANT_OFFERS: Array = [
 const RECIPES: Array = [
 	{"id": "rope", "name": "草绳 x1", "desc": "藤蔓 x2", "effect": "藤蔓搓绳 · 制作与建造通用", "out": "Rope", "cnt": 1, "exact": [["Vine", 2]], "tags": []},
 	{"id": "woven_tarp", "name": "编织帆布", "desc": "棕榈叶 x5 + [绳索]x2", "effect": "木筏船帆核心建材", "out": "Tarp", "cnt": 1, "exact": [["PalmFrond", 5]], "tags": [["Rope", 2, "绳索"]]},
-	{"id": "fire_drill", "name": "钻木取火器", "desc": "[长杆] + 棕榈叶", "effect": "用于点燃西北火山求救烽火", "out": "FireDrill", "cnt": 1, "exact": [["PalmFrond", 1]], "tags": [["Pole", 1, "长杆"]]},
+	{"id": "fire_drill", "name": "钻木取火器", "desc": "[长杆] + 棕榈叶", "effect": "生起营地篝火与茶灶", "out": "FireDrill", "cnt": 1, "exact": [["PalmFrond", 1]], "tags": [["Pole", 1, "长杆"]]},
 	{"id": "stone_knife", "name": "燧石小刀", "desc": "[长杆]+[绳索]+燧石", "effect": "采集产量+1 · 防蟹钳划伤", "out": "StoneKnife", "cnt": 1, "exact": [["Flint", 1]], "tags": [["Pole", 1, "长杆"], ["Rope", 1, "绳索"]]},
 	{"id": "stone_spear", "name": "石矛", "desc": "[长杆]+[绳索]+燧石", "effect": "浅海叉礁鱼（每次×1）", "out": "StoneSpear", "cnt": 1, "exact": [["Flint", 1]], "tags": [["Pole", 1, "长杆"], ["Rope", 1, "绳索"]]},
 	{"id": "iron_harpoon", "name": "铁鱼叉", "desc": "[长杆]+[绳索]+废金属", "effect": "强力鱼叉（每次×2）", "out": "IronHarpoon", "cnt": 1, "exact": [["ScrapMetal", 1]], "tags": [["Pole", 1, "长杆"], ["Rope", 1, "绳索"]]},
 	{"id": "palm_hat", "name": "棕榈斗笠", "desc": "棕榈叶 x3 + [绳索]", "effect": "烈日降温 · 减少水分流失", "out": "PalmHat", "cnt": 1, "exact": [["PalmFrond", 3]], "tags": [["Rope", 1, "绳索"]]},
 	{"id": "bandage", "name": "草药绷带", "desc": "草药 x2 + 棕榈叶", "effect": "大幅止血愈伤 · 回复生命", "out": "Bandage", "cnt": 1, "exact": [["Herb", 2], ["PalmFrond", 1]], "tags": []},
-	{"id": "wilson_ball", "name": "威尔逊伙伴", "desc": "青椰子 + 树枝 + [绳索]", "effect": "陪伴伙伴 · 持续回复心情", "out": "WilsonBall", "cnt": 1, "exact": [["Coconut", 1], ["Stick", 1]], "tags": [["Rope", 1, "绳索"]]},
+	{"id": "wilson_ball", "name": "威尔逊伙伴", "desc": "青椰子 + 树枝 + [绳索]", "effect": "陪伴伙伴 · 持续回复心情", "out": "WilsonBall", "cnt": 1, "exact": [["Coconut", 1], ["Stick", 1]], "tags": [["Rope", 1, "绳索"]], "survival_only": true},
 	{"id": "cooked_fish", "name": "烤鱼 (需燃烧篝火)", "desc": "生鱼 x1", "effect": "烤熟海味 · 饱腹+36 · 卖22金", "out": "CookedFish", "cnt": 1, "exact": [["RawFish", 1]], "tags": [], "need_fire": true},
 	{"id": "cooked_clam", "name": "烤贝肉 (需燃烧篝火)", "desc": "贝类 x2", "effect": "烤熟贝肉 · 饱腹+36 · 卖22金", "out": "CookedFish", "cnt": 1, "exact": [["Clam", 2]], "tags": [], "need_fire": true},
 	{"id": "dried_fish", "name": "风干鱼肉 (需晾晒架)", "desc": "生鱼 x1", "effect": "耐储干粮 · 卖24金 · 远航备粮", "out": "DriedFish", "cnt": 1, "exact": [["RawFish", 1]], "tags": [], "need_rack": true},
@@ -216,7 +216,7 @@ const EXPEDITIONS: Array = [
 const CREW_ROSTER: Array = [
 	{
 		"id": "fisher_lang",
-		"name": "阿浪 · 赶海少年",
+		"name": "小石头 · 赶海学徒",
 		"role": "退潮赶海专家",
 		"desc": "每日清晨自动赶海，产出竹蛏与肥青蟹，并提供 +15 舰队战力",
 		"cost": 110,
@@ -240,7 +240,7 @@ const CREW_ROSTER: Array = [
 	},
 	{
 		"id": "carpenter_mu",
-		"name": "铁锤阿木 · 造船木匠",
+		"name": "老秦 · 造船木匠",
 		"role": "渔港修缮工匠",
 		"desc": "每日收集沉船木板×3与 22 金、提升渔港繁荣度+8并自动修缮建筑，提供 +18 舰队战力",
 		"cost": 180,
@@ -248,7 +248,7 @@ const CREW_ROSTER: Array = [
 		"daily_item": "Plank",
 		"daily_qty": 3,
 		"daily_gold": 22,
-		"sprite": "crew_fisher",
+		"sprite": "crew_carpenter",
 	},
 	{
 		"id": "vanguard_yan",
@@ -260,7 +260,7 @@ const CREW_ROSTER: Array = [
 		"daily_item": "PearlOyster",
 		"daily_qty": 1,
 		"daily_gold": 28,
-		"sprite": "crew_captain",
+		"sprite": "crew_vanguard",
 	},
 ]
 

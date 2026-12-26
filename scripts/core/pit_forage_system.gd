@@ -13,8 +13,11 @@ const PIT_TIERS: Dictionary = {
 		"req_pump": 0,
 		"stages": 2,
 		"tool_hint": "徒手水瓢即可盘干",
-		"min_tide": 0.28,
+		"min_tide": 0.38,
 		"loot_count": 3,
+		"refill_h": 36.0,
+		"jackpot_chance": 0.35,
+		"bonus_chance": 0.10,
 	},
 	"reef_pit": {
 		"name": "礁石深水盲盒坑",
@@ -23,6 +26,9 @@ const PIT_TIERS: Dictionary = {
 		"tool_hint": "需「便携电动抽水泵」(商船75金)",
 		"min_tide": 0.26,
 		"loot_count": 4,
+		"refill_h": 60.0,
+		"jackpot_chance": 0.50,
+		"bonus_chance": 0.25,
 	},
 	"wreck_pit": {
 		"name": "沉船暗涌海王坑",
@@ -31,6 +37,9 @@ const PIT_TIERS: Dictionary = {
 		"tool_hint": "需「柴油大功率抽水机」(商船260金)",
 		"min_tide": 0.30,
 		"loot_count": 5,
+		"refill_h": 72.0,
+		"jackpot_chance": 0.70,
+		"bonus_chance": 0.45,
 	},
 }
 
@@ -111,7 +120,8 @@ static func pump_or_clear_pit(sim: IslandSimulation, pit_id: int) -> Dictionary:
 	if not sim.is_sector_unlocked(String(pit["sector"])):
 		return {"ok": false, "msg": "该海域尚未开拓"}
 	if bool(pit["looted"]):
-		var msg_e: String = "这个大坑刚盘空啦，等下次涨潮补满新盲盒吧！"
+		var left_h: float = maxf(0.0, float(pit.get("refill_after_h", 0.0)) - sim.total_hours)
+		var msg_e: String = "这个大坑刚盘空啦，海货要养一阵子（约 %d 小时后的涨潮再补满）" % int(ceil(left_h))
 		sim.set_toast(msg_e, true)
 		return {"ok": false, "msg": msg_e}
 	var tier_id: String = String(pit["tier"])
@@ -148,7 +158,7 @@ static func pump_or_clear_pit(sim: IslandSimulation, pit_id: int) -> Dictionary:
 	# Final stage: BURST THE BLIND-BOX NEST (爆窝！)
 	pit["looted"] = true
 	pit["water_pct"] = 0.0
-	pit["refill_after_h"] = sim.total_hours + 16.0
+	pit["refill_after_h"] = sim.total_hours + float(tinfo.get("refill_h", 36.0))
 	var is_first_ever: bool = (sim.pits_cleared == 0)
 	sim.pits_cleared += 1
 	sim.stats["harvested"] = int(sim.stats.get("harvested", 0)) + 1
@@ -219,17 +229,23 @@ static func _roll_pit_drops(sim: IslandSimulation, tier_id: String, is_first_eve
 	elif season == "Spring":
 		king_pool.append("CatEyeSnail")
 
-	# Primary jackpot catch
-	var jackpot: String = String(king_pool[sim._rng.randi() % king_pool.size()])
-	out.append({"item": jackpot, "qty": 1})
+	var tinfo: Dictionary = PIT_TIERS.get(tier_id, PIT_TIERS["mud_pit"])
+	var common_pool: Array = ["RazorClam", "BlueCrab", "CatEyeSnail", "ReefOctopus", "SeaUrchin"]
+	var common_qty: int = 2 if tier_id == "mud_pit" else 3
+	# Primary jackpot catch — NOT guaranteed any more (盲盒有空窝，才有惊喜)
+	if sim._rng.randf() < float(tinfo.get("jackpot_chance", 0.4)) + luck * 0.5:
+		var jackpot: String = String(king_pool[sim._rng.randi() % king_pool.size()])
+		out.append({"item": jackpot, "qty": 1})
+	else:
+		common_qty += 1
+		out.append({"item": "RazorClam", "qty": 2})
 
 	# Secondary seasonal shellfish & crab bundle
-	var common_pool: Array = ["RazorClam", "BlueCrab", "CatEyeSnail", "ReefOctopus", "SeaUrchin"]
 	var second: String = String(common_pool[sim._rng.randi() % common_pool.size()])
-	out.append({"item": second, "qty": 2 if tier_id == "mud_pit" else 3})
+	out.append({"item": second, "qty": common_qty})
 
 	# Bonus blind-box antique or pearl on lucky/high-tier pits
-	var bonus_chance: float = (0.28 if tier_id == "mud_pit" else (0.52 if tier_id == "reef_pit" else 0.85)) + luck
+	var bonus_chance: float = float(tinfo.get("bonus_chance", 0.1)) + luck
 	if sim._rng.randf() < bonus_chance:
 		var antique_pool: Array = ["PearlOyster", "SunkenPorcelain", "AncientCoinBox"]
 		var bonus_item: String = String(antique_pool[sim._rng.randi() % antique_pool.size()])
@@ -267,10 +283,16 @@ static func start_auction(sim: IslandSimulation, item_id: String = "") -> Dictio
 				chosen = String(aid)
 	if sim.count_item(chosen) <= 0:
 		return {"ok": false, "msg": "背包中没有该珍品"}
+	if sim.last_auction_day >= 0 and sim.day - sim.last_auction_day < 2:
+		var wait_d: int = 2 - (sim.day - sim.last_auction_day)
+		var msg_d: String = "码头海鲜拍卖隔日开市，请等 %d 天后再带海王来叫价吧！" % wait_d
+		sim.set_toast(msg_d, true)
+		return {"ok": false, "msg": msg_d}
 
 	var idef: Dictionary = ItemDatabase.get_item(chosen)
 	var iname: String = String(idef.get("name", chosen))
-	var base_p: int = maxi(40, int(round(float(idef.get("price", 60)) * CalendarFestivalSystem.get_season_price_mult(chosen, sim.day))))
+	var sat: float = get_auction_saturation(sim, chosen)
+	var base_p: int = maxi(30, int(round(float(idef.get("price", 60)) * CalendarFestivalSystem.get_season_price_mult(chosen, sim.day) * sat)))
 	var lowball: int = maxi(20, int(round(float(base_p) * 0.65)))
 	sim.active_auction = {
 		"item_id": chosen,
@@ -282,7 +304,7 @@ static func start_auction(sim: IslandSimulation, item_id: String = "") -> Dictio
 		"used_moves": [],
 		"jin_line": "嗤！强子，就这只「%s」也敢拿来码头献丑？表哥念亲戚情分，%d 金收了，爱卖不卖！" % [iname, lowball],
 		"haiwei_line": "慢着！大金链别坑自家人！强哥，把货摆亮堂点，让大伙瞧瞧真成色！",
-		"barrage": ["围观渔民：大金链又开始黑心压价了！", "阿浪：强哥别急，亮绝活打他脸！"],
+		"barrage": ["围观渔民：大金链又开始黑心压价了！", "阿浪：强哥别急，亮绝活打他脸！"] if sat >= 0.99 else ["围观渔民：这季已经第 %d 回见这货了，不稀罕咯……" % get_auction_repeat_count(sim, chosen), "海味姐：货是好货，就是最近太多了。"],
 		"finished": false,
 	}
 	sim.pending_ui_action = "open_auction"
@@ -333,8 +355,8 @@ static func auction_tactic(sim: IslandSimulation, move_id: String) -> Dictionary
 		_:
 			return {"ok": false, "msg": "未知竞价策略"}
 
-	# Cap cleanly around 2.25x base price for balanced 24h economy
-	cur_bid = mini(cur_bid, int(round(float(base_p) * 2.25)))
+	# Cap around 1.8x base price (v5.1 rebalance — 打脸爽，但不再一夜暴富)
+	cur_bid = mini(cur_bid, int(round(float(base_p) * 1.65)))
 	used.append(move_id)
 	auc["used_moves"] = used
 	auc["current_bid"] = cur_bid
@@ -364,10 +386,15 @@ static func accept_auction(sim: IslandSimulation) -> Dictionary:
 	sim.remove_item(iid, 1)
 	sim.gold += price
 	sim.auctions_won += 1
+	sim.last_auction_day = sim.day
+	var sk: String = _auction_season_key(sim, iid)
+	sim.auction_sold_counts[sk] = int(sim.auction_sold_counts.get(sk, 0)) + 1
 	var slapped_jin: bool = price >= int(round(float(base_p) * 1.35))
 	var rep_gain: int = 12 if slapped_jin else 5
 	sim.reputation += rep_gain
-	sim.life_values["tycoon"] = int(sim.life_values.get("tycoon", 0)) + (8 if slapped_jin else 3)
+	# 人生价值只认"每季前三场"，避免刷拍卖把结局锁死成浮城大亨
+	if _season_auction_total(sim) <= 3:
+		sim.life_values["tycoon"] = int(sim.life_values.get("tycoon", 0)) + (4 if slapped_jin else 2)
 	sim.vitals["san"] = clampf(float(sim.vitals["san"]) + (16.0 if slapped_jin else 8.0), 0.0, 100.0)
 	if sim.villagers.has("villager_haiwei"):
 		sim.villagers["villager_haiwei"]["pts"] = mini(200, int(sim.villagers["villager_haiwei"].get("pts", 0)) + 6)
@@ -376,3 +403,33 @@ static func accept_auction(sim: IslandSimulation) -> Dictionary:
 	var msg: String = "成交落锤！「%s」高价拍出 +%d 金（声望 +%d）！大金链服气得直挠头！" % [iname, price, rep_gain] if slapped_jin else "成交落锤！「%s」售出 +%d 金（声望 +%d）！" % [iname, price, rep_gain]
 	sim.log_event(msg, false, true)
 	return {"ok": true, "earned": price, "slapped_jin": slapped_jin, "rep_gain": rep_gain, "msg": msg}
+
+
+# ------------------------------------------------------------------------------
+# v5.1 市场饱和：同一季节里反复拍卖同一种海王，乡亲们就不稀罕了（每次 -15%，最低 50%）
+# ------------------------------------------------------------------------------
+static func _auction_season_key(sim: IslandSimulation, item_id: String) -> String:
+	var season_serial: int = int(floor(float(maxi(1, sim.day) - 1) / float(CalendarFestivalSystem.DAYS_PER_SEASON)))
+	return "%d:%s" % [season_serial, item_id]
+
+
+static func get_auction_repeat_count(sim: IslandSimulation, item_id: String) -> int:
+	return int(sim.auction_sold_counts.get(_auction_season_key(sim, item_id), 0))
+
+
+static func get_auction_saturation(sim: IslandSimulation, item_id: String) -> float:
+	return maxf(0.35, 1.0 - 0.20 * float(get_auction_repeat_count(sim, item_id)))
+
+
+static func is_auction_open_today(sim: IslandSimulation) -> bool:
+	return sim.last_auction_day != sim.day
+
+
+static func _season_auction_total(sim: IslandSimulation) -> int:
+	var season_serial: int = int(floor(float(maxi(1, sim.day) - 1) / float(CalendarFestivalSystem.DAYS_PER_SEASON)))
+	var prefix: String = "%d:" % season_serial
+	var tot: int = 0
+	for k in sim.auction_sold_counts.keys():
+		if String(k).begins_with(prefix):
+			tot += int(sim.auction_sold_counts[k])
+	return tot

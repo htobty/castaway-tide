@@ -45,8 +45,8 @@ func _initialize() -> void:
 	var low_pos: Vector2 = Vector2(31.0, -18.0)
 	var placed_low: Dictionary = sim.try_place_building("Campfire", low_pos)
 	sim.day = 4
-	sim.total_hours = 3.0 * 24.0 + 10.95 # High tide peak
-	sim.hour = 10.95
+	sim.total_hours = 89.23 # Day 4 high tide peak (v5.1 lunar tide)
+	sim.hour = 17.23
 	sim.recalc_env()
 	sim.tick(0.5)
 	_assert_true(placed_low["ok"] and sim.tide_height > 0.45 and not sim.buildings[0]["is_lit"], "High-tide flood extinguishes low-elevation campfire")
@@ -54,8 +54,8 @@ func _initialize() -> void:
 	# 6. Day 4 spring tide exposes sandbar to Outer Reef
 	sim = IslandSimulation.new(105)
 	sim.day = 4
-	sim.hour = 16.95
-	sim.total_hours = 3.0 * 24.0 + 16.95
+	sim.hour = 11.02
+	sim.total_hours = 83.02
 	sim.recalc_env()
 	_assert_true(sim.is_sandbar_exposed() and TerrainData.is_walkable(47.0, 3.0, sim.tide_height), "Day 4 spring tide exposes sandbar to Outer Reef")
 
@@ -75,10 +75,10 @@ func _initialize() -> void:
 	var bad_trap: Dictionary = sim.can_place_building("TideFishTrap", Vector2(0.0, 0.0))
 	var ok_trap: Dictionary = sim.try_place_building("TideFishTrap", Vector2(36.0, 0.0))
 	sim.day = 1
-	sim.total_hours = 11.0
+	sim.total_hours = 14.71
 	sim.recalc_env()
-	sim.tick(0.1) # high tide
-	sim.total_hours = 17.0
+	sim.tick(0.1) # high tide peak
+	sim.total_hours = 20.92
 	sim.recalc_env()
 	sim.tick(0.1) # low tide
 	_assert_true(not bad_trap["ok"] and ok_trap["ok"] and int(sim.buildings[0]["fish"]) >= 1, "TideFishTrap requires intertidal elevation and catches fish")
@@ -439,8 +439,11 @@ func _initialize() -> void:
 	SaveManager.delete_slot(3, v5_dir)
 	var v5_src: IslandSimulation = IslandSimulation.new(143)
 	v5_src.cozy_mode = true
+	v5_src.day = 12
 	v5_src.collect_tide_echo("echo_beach")
 	v5_src.resolve_story_choice(0)
+	v5_src.unlocked_chapters.append(2)
+	v5_src.unlocked_chapters.append(3)
 	v5_src.collect_tide_echo("echo_coral")
 	v5_src.resolve_story_choice(1)
 	v5_src.cat_state["affinity"] = 7
@@ -582,9 +585,9 @@ func _initialize() -> void:
 
 	# 49. Non-skipping unlocked_chapters & SaveManager round-trip
 	var s49: IslandSimulation = IslandSimulation.new(801)
-	s49.trigger_story_chapter(3)
+	s49.trigger_story_chapter(3, true)
 	s49.resolve_story_choice(0)
-	s49.trigger_story_chapter(1)
+	s49.trigger_story_chapter(1, true)
 	s49.resolve_story_choice(0)
 	var sp49: Dictionary = StoryManager.get_story_progress(s49)
 	SaveManager.delete_slot(5, v6_dir)
@@ -600,6 +603,8 @@ func _initialize() -> void:
 
 	# 50. interact_lighthouse() triggers Ch5 story modal while setting RadioRescueVictory
 	var s50: IslandSimulation = IslandSimulation.new(803)
+	s50.day = 15
+	s50.unlocked_chapters = [1, 2, 3, 4]
 	s50.weather = "Sunny"
 	s50.add_item("RadioModule", 1)
 	s50.add_item("ScrapMetal", 2)
@@ -657,11 +662,15 @@ func _initialize() -> void:
 	var r53_err: Dictionary = s53.can_place_building("Raft", Vector2(18.0, -14.0))
 	var msg53: String = String(r53_err.get("reason", ""))
 	s53.cozy_mode = true
-	s53.trigger_story_chapter(1)
+	s53.day = 10
+	s53.pits_cleared = 1
+	s53.seafood_caught["Clam"] = 1
+	s53.gold = 50
+	s53.trigger_story_chapter(1, true)
 	s53.resolve_story_choice(0)
 	s53.collect_tide_echo("echo_beach")
 	s53.buildings.append({"id": 993, "type": "Campfire", "x": 16.0, "z": -14.0, "y": 1.0, "dur": 100.0, "max_dur": 100.0, "is_lit": true, "fuel": 100.0, "water": 0.0, "fish": 0})
-	s53.trigger_story_chapter(3)
+	s53.trigger_story_chapter(3, true)
 	s53.resolve_story_choice(0)
 	var ms53: Dictionary = s53.get_next_milestone()
 	_assert_true(
@@ -752,8 +761,8 @@ func _initialize() -> void:
 	var caught57: String = String(fr57.get("item", ""))
 	var codex_ok57: bool = int(s57.seafood_caught.get(caught57, 0)) >= 2
 	s57.day = 2
-	s57.hour = 11.0
-	s57.total_hours = 24.0 + 11.0
+	s57.hour = 3.13
+	s57.total_hours = 27.13
 	s57.recalc_env()
 	_assert_true(
 		exp57_low and bool(fr57.get("ok", false)) and int(fr57.get("amt", 0)) >= 2 and codex_ok57 and not bool(fr57_again.get("ok", false)) and not bool(s57.forage_spots[0]["looted"]),
@@ -782,16 +791,16 @@ func _initialize() -> void:
 	s58.recalc_env()
 	s58._tick_vitals_and_buildings(12.5, 12.5 * (IslandSimulation.REAL_SECONDS_PER_DAY / 24.0))
 	var still_dead_12h: bool = not bool(t3_spot["alive"])
-	s58.total_hours += 4.0
+	s58.total_hours += 24.0
 	s58.hour = fmod(s58.total_hours, 24.0)
 	s58.day = int(floor(s58.total_hours / 24.0)) + 1
 	s58.recalc_env()
-	s58._tick_vitals_and_buildings(4.0, 4.0 * (IslandSimulation.REAL_SECONDS_PER_DAY / 24.0))
+	s58._tick_vitals_and_buildings(24.0, 24.0 * (IslandSimulation.REAL_SECONDS_PER_DAY / 24.0))
 	_assert_true(
 		not bool(f_shore.get("ok", false)) and not bool(f_locked.get("ok", false))
 		and bool(f_ok.get("ok", false)) and int(f_ok.get("amt", 0)) >= 3
 		and dead_now and still_dead_12h and bool(t3_spot["alive"]),
-		"Offshore fishing gates on boat/Tier 3 gear, scales yield with net+buff (capped at 3), and respawns after 16.0h"
+		"Offshore fishing gates on boat/Tier 3 gear, scales yield with net+buff (capped at 3), and respawns after 36.0h"
 	)
 
 	# 59. Daily hot-sale 1.5x pricing, sell_item, and sell_all_raw_seafood
@@ -802,6 +811,7 @@ func _initialize() -> void:
 	var hot_p: int = s59.get_sell_price("RazorClam")
 	var base_razor: int = int(ItemDatabase.get_item("RazorClam")["price"])
 	var sr59_one: Dictionary = s59.sell_item("UniBowl", 1)
+	s59.daily_merchant_sold = 0
 	var sr59_all: Dictionary = s59.sell_all_raw_seafood()
 	var expect_all: int = hot_p * 2 + int(ItemDatabase.get_item("Clam")["price"]) * 2
 	_assert_true(
@@ -813,6 +823,7 @@ func _initialize() -> void:
 
 	# 60. Merchant purchases and duplicate/order/insufficient-gold guards
 	var s60: IslandSimulation = IslandSimulation.new(905)
+	s60.day = 15
 	s60.gold = 20
 	var fail_gold: Dictionary = s60.buy_merchant_offer("tide_rake")
 	s60.gold = 1200
@@ -902,6 +913,7 @@ func _initialize() -> void:
 	# 65. Cozy M1/v3 milestone progression from foraging -> merchant -> raft -> sector -> Xiyue -> boat Lv.2 -> kitchen
 	var s65: IslandSimulation = IslandSimulation.new(911)
 	s65.cozy_mode = true
+	s65.pits_cleared = 1
 	var m_1: String = String(s65.get_next_milestone().get("icon", ""))
 	s65.seafood_caught["Clam"] = 1
 	var m_2: String = String(s65.get_next_milestone().get("icon", ""))
@@ -1091,7 +1103,8 @@ func _initialize() -> void:
 	s77.buildings.append({"id": 941, "type": "CrewBarracks", "x": 8.6, "z": -10.8, "y": 1.0, "dur": 200.0, "max_dur": 200.0, "is_lit": false, "fuel": 0.0, "water": 0.0, "fish": 0})
 	var r77_2: Dictionary = s77.recruit_crew("captain_lao")
 	var cp77: Vector2 = IslandSimulation.CREW_CAMP_SPOTS[0]
-	s77.player_pos = cp77 + Vector2(0.8, 0.0)
+	s77.player_pos = cp77 + Vector2(0.5, 0.0)
+	s77.facing_left = true
 	var pr77_npc: Dictionary = s77.get_nearest_prompt()
 	var ex77_npc: Dictionary = s77.execute_interact()
 	_assert_true(
@@ -1163,6 +1176,7 @@ func _initialize() -> void:
 	# 81. Cozy M2 milestone progression guides player through tribute, barracks, crew, sectors, and outposts
 	var s81: IslandSimulation = IslandSimulation.new(966)
 	s81.cozy_mode = true
+	s81.pits_cleared = 1
 	s81.seafood_caught = {"Clam": 2}
 	s81.boat_tier = 2
 	s81.unlocked_sectors = {"home_bay": true, "east_reef": true}
@@ -1494,7 +1508,7 @@ func _initialize() -> void:
 	# 100. Full no-cheat Day 1 -> Day 12 organic progression reaches HarborLordVictory on healthy Day 6-12 curve
 	var s100: IslandSimulation = IslandSimulation.new(20261222)
 	s100.cozy_mode = true
-	for day_i in range(1, 13):
+	for day_i in range(1, 29):
 		s100.day = day_i
 		s100.hour = 8.0
 		s100.total_hours = float(day_i - 1) * 24.0 + 8.0
@@ -1594,8 +1608,8 @@ func _initialize() -> void:
 		s100.total_hours = float(day_i - 1) * 24.0 + 22.0
 		s100._tick_vitals_and_buildings(6.5, 120.0)
 	_assert_true(
-		s100.end_state == "HarborLordVictory" and s100.outposts.size() == 4 and s100.day >= 6 and s100.day <= 12,
-		"Full no-cheat Day 1->Day 12 playthrough achieves HarborLordVictory in Day 6-12 window (day=%d, gold=%d)" % [s100.day, s100.gold]
+		s100.end_state == "HarborLordVictory" and s100.outposts.size() == 4 and s100.day >= 6 and s100.day <= 28,
+		"Full no-cheat playthrough achieves HarborLordVictory in balanced Day 6-28 window (day=%d, gold=%d)" % [s100.day, s100.gold]
 	)
 
 	# 101. Pre-baked 64x64 shadow & radial glow textures cache cleanly and clear_caches releases references
@@ -1876,8 +1890,8 @@ func _initialize() -> void:
 	s115.tide_height = -0.45
 	s115._tick_vitals_and_buildings(0.5, 5.0)
 	var clam_waits_low: bool = int(clam115["ch"]) == 0
-	s115.total_hours = 11.0
-	s115.hour = 11.0
+	s115.total_hours = 14.71
+	s115.hour = 14.71
 	s115.recalc_env() # high tide
 	s115._tick_vitals_and_buildings(0.5, 5.0)
 	var clam_refills_high: bool = int(clam115["ch"]) == int(clam115["max_ch"])
@@ -1890,9 +1904,9 @@ func _initialize() -> void:
 	s115.hour = 20.0
 	s115.recalc_env()
 	var still_looted_early: bool = bool(sp115["looted"])
-	s115.total_hours = 24.0 + 11.0 # +19.5h (> 8h) & high tide
+	s115.total_hours = 27.13 # +11.6h (> 8h) & high tide peak
 	s115.day = 2
-	s115.hour = 11.0
+	s115.hour = 3.13
 	s115.recalc_env()
 	var refilled_late: bool = not bool(sp115["looted"])
 	_assert_true(
@@ -1937,9 +1951,9 @@ func _initialize() -> void:
 	s117.boat_tier = 2
 	var f117: Dictionary = s117.fish_offshore_spot(int(s117.fishing_spots[0]["id"]), 2)
 	_assert_true(
-		int(r1_117["amt"]) == 2 and int(r2_117["amt"]) == 2 and streak_after_2 == 2 and g_gain_117 >= 10
-		and streak_reset == 0 and int(f117["amt"]) == 2 and float(s117.fishing_spots[0]["respawn_h"]) >= 16.0,
-		"Timing catch Perfect grants +1 yield and combo streak + star bonus gold (>=10g), Normal resets streak, offshore respawn=16h"
+		int(r1_117["amt"]) == 2 and int(r2_117["amt"]) == 2 and streak_after_2 == 2 and g_gain_117 >= 6
+		and streak_reset == 0 and int(f117["amt"]) == 2 and float(s117.fishing_spots[0]["respawn_h"]) >= 24.0,
+		"Timing catch Perfect grants +1 yield and combo streak + star bonus gold (>=6g), Normal resets streak, offshore respawn>=24h"
 	)
 
 	# 118. Daily Harbor Orders: Day 1 generates 3 orders, consumes lowest seafood first, grants +50g full-sweep bonus
@@ -1963,6 +1977,7 @@ func _initialize() -> void:
 	# 119. Objective target & milestone target_pos route cleanly between tide pool and ready order / merchant ship
 	var s119: IslandSimulation = IslandSimulation.new(1190)
 	s119.cozy_mode = true
+	s119.pits_cleared = 1
 	s119.tide_height = -0.55
 	var ms119: Dictionary = s119.get_next_milestone()
 	var obj_pool: Dictionary = s119.get_objective_target()
@@ -2214,29 +2229,29 @@ func _initialize() -> void:
 	s132.inventory["Stone"] = 1
 	var g_neut: Dictionary = s132.gift_villager("villager_lang", "Stone")
 	_assert_true(
-		int(t1.get("pts_added", 0)) == 8 and int(t2.get("pts_added", 0)) == 0
+		int(t1.get("pts_added", 0)) == 2 and int(t2.get("pts_added", 0)) == 0
 		and not bool(g_conch.get("ok", false))
-		and bool(g_loved.get("ok", false)) and int(g_loved.get("pts_added", 0)) == 25 and String(g_loved.get("tier", "")) == "loved"
+		and bool(g_loved.get("ok", false)) and int(g_loved.get("pts_added", 0)) == 8 and String(g_loved.get("tier", "")) == "loved"
 		and not bool(g_dup.get("ok", false))
 		and not bool(g_liked.get("ok", false))
-		and bool(g_liked_ok.get("ok", false)) and int(g_liked_ok.get("pts_added", 0)) == 12
-		and bool(g_neut.get("ok", false)) and int(g_neut.get("pts_added", 0)) == 5,
-		"Villager talk (+8/day), gift tiers (loved +25, liked +12, neutral +5), daily cap & EchoConch block work"
+		and bool(g_liked_ok.get("ok", false)) and int(g_liked_ok.get("pts_added", 0)) == 4
+		and bool(g_neut.get("ok", false)) and int(g_neut.get("pts_added", 0)) == 1,
+		"Villager talk (+2/day), gift tiers (loved +8, liked +4, neutral +1), daily cap & EchoConch block work"
 	)
 
 	# 133. Heart events: Xiyue 2♥ unlocks spring_isle, 4♥ unlocks south_coral; Linglan 4♥ star_tide; Barton 4♥ +15 power
 	var s133: IslandSimulation = IslandSimulation.new(1330)
-	s133.villagers["villager_xiyue"]["pts"] = 35
+	s133.villagers["villager_xiyue"]["pts"] = 39
 	s133.talk_villager("villager_xiyue")
 	var xy_2h_ok: bool = s133.is_sector_unlocked("spring_isle") and not s133.is_sector_unlocked("south_coral")
-	s133.villagers["villager_xiyue"]["pts"] = 75
+	s133.villagers["villager_xiyue"]["pts"] = 79
 	s133.day = 2
 	s133.talk_villager("villager_xiyue")
 	var xy_4h_ok: bool = s133.is_sector_unlocked("south_coral")
-	s133.villagers["villager_linglan"]["pts"] = 75
+	s133.villagers["villager_linglan"]["pts"] = 79
 	s133.talk_villager("villager_linglan")
 	var pwr_before: int = s133.get_fleet_power()
-	s133.villagers["villager_barton"]["pts"] = 75
+	s133.villagers["villager_barton"]["pts"] = 79
 	s133.talk_villager("villager_barton")
 	var pwr_after: int = s133.get_fleet_power()
 	_assert_true(
@@ -2253,9 +2268,9 @@ func _initialize() -> void:
 	var qr2: Dictionary = s134.complete_villager_quest("villager_mu")
 	_assert_true(
 		can_q and bool(qr1.get("ok", false)) and not bool(qr2.get("ok", false))
-		and int(qr1.get("pts_added", 0)) == 30 and s134.gold == gold0 + 65
-		and int(s134.villagers["villager_mu"]["pts"]) == 30 and bool(s134.villagers["villager_mu"]["quest_done"]),
-		"Villager wishlist quest awards +30 hearts, gold & item once and prevents duplicate turn-in"
+		and int(qr1.get("pts_added", 0)) == 16 and s134.gold == gold0 + 65
+		and int(s134.villagers["villager_mu"]["pts"]) == 16 and bool(s134.villagers["villager_mu"]["quest_done"]),
+		"Villager wishlist quest awards +16 hearts, gold & item once and prevents duplicate turn-in"
 	)
 
 	# 135. SaveManager v13 round-trips villagers, hot_spring_cd_until, barton_blessing & loads v12 safely
@@ -2401,12 +2416,12 @@ func _initialize() -> void:
 	s144.tide_height = 0.45
 	PitForageSystem.refresh_pits_on_high_tide(s144)
 	var pit_looted_early: bool = bool(s144.tidal_pits[0]["looted"])
-	s144.total_hours += 17.0
+	s144.total_hours += 37.0
 	PitForageSystem.refresh_pits_on_high_tide(s144)
 	var pit_refilled_after: bool = not bool(s144.tidal_pits[0]["looted"]) and int(s144.tidal_pits[0]["stage_done"]) == 0
 	_assert_true(
 		pit_looted_before and pit_looted_early and pit_refilled_after,
-		"Looted tidal pits wait 16h cooldown and automatically refill on high tide"
+		"Looted tidal pits wait 36h cooldown and automatically refill on high tide"
 	)
 
 	# 145. sell_all_raw_seafood protects rarity-3 pit kings for Dock Auction
@@ -2471,6 +2486,7 @@ func _initialize() -> void:
 
 	# 149. accept_dock_auction awards gold, reputation, tycoon value, Haiwei hearts & triggers Ch.2
 	var s149: IslandSimulation = IslandSimulation.new(1490)
+	s149.unlocked_chapters = [1]
 	s149.gold = 0
 	s149.add_item("GoldenDragonLobster", 1)
 	s149.start_dock_auction()
@@ -2481,7 +2497,7 @@ func _initialize() -> void:
 	_assert_true(
 		bool(acc149.get("ok", false)) and bool(acc149.get("slapped_jin", false))
 		and s149.gold == final_bid and s149.count_item("GoldenDragonLobster") == 0
-		and s149.auctions_won == 1 and int(s149.life_values["tycoon"]) >= 8
+		and s149.auctions_won == 1 and int(s149.life_values["tycoon"]) >= 4
 		and int(s149.villagers["villager_haiwei"]["pts"]) >= 6
 		and s149.is_chapter_unlocked(2) and s149.active_auction.is_empty(),
 		"Accepting Dock Auction pays out bid, removes treasure, builds tycoon/reputation/Haiwei hearts & unlocks Ch.2"
@@ -2518,9 +2534,9 @@ func _initialize() -> void:
 
 	# 152. Complete 20-Chapter Qiang Story accumulates 3-axis life_values on resolve_story_choice
 	var s152: IslandSimulation = IslandSimulation.new(1520)
-	s152.trigger_story_chapter(1)
+	s152.trigger_story_chapter(1, true)
 	var r_ch1: Dictionary = s152.resolve_story_choice(0) # righteous +10
-	s152.trigger_story_chapter(3)
+	s152.trigger_story_chapter(3, true)
 	var r_ch3: Dictionary = s152.resolve_story_choice(0) # warmth +10
 	_assert_true(
 		StoryManager.CHAPTERS.size() == 20 and bool(r_ch1.get("ok", false)) and bool(r_ch3.get("ok", false))
@@ -2539,8 +2555,8 @@ func _initialize() -> void:
 	var f153_dup: Dictionary = s153.claim_today_festival()
 	_assert_true(
 		not bool(f153_no.get("ok", false)) and bool(f153_ok.get("ok", false)) and not bool(f153_dup.get("ok", false))
-		and s153.gold == g0_153 + 80 and s153.reputation >= 10 and int(s153.life_values["warmth"]) >= 8
-		and int(s153.villagers["villager_mu"]["pts"]) >= 6 and s153.last_festival_day == 6,
+		and s153.gold == g0_153 + 45 and s153.reputation >= 10 and int(s153.life_values["warmth"]) >= 8
+		and int(s153.villagers["villager_mu"]["pts"]) >= 2 and s153.last_festival_day == 6,
 		"claim_today_festival rewards gold, reputation, warmth & village-wide hearts once per festival day"
 	)
 
@@ -2583,7 +2599,7 @@ func _initialize() -> void:
 	var s156_b: IslandSimulation = IslandSimulation.new(1561)
 	var ok156: bool = SaveManager.deserialize_sim(s156_b, ser156)
 	_assert_true(
-		ok156 and int(ser156["version"]) == 17
+		ok156 and int(ser156["version"]) == 18
 		and int(s156_b.tidal_pits[0]["stage_done"]) == 1 and absf(float(s156_b.tidal_pits[0]["water_pct"]) - 0.5) < 0.01
 		and s156_b.auctions_won == 2 and s156_b.pits_cleared == 4 and s156_b.reputation == 58
 		and int(s156_b.life_values["righteous"]) == 20 and int(s156_b.life_values["tycoon"]) == 15
@@ -2907,6 +2923,8 @@ func _initialize() -> void:
 
 	# 177. Placing first Floating Base building unlocks floating_base_born album & Ch.6
 	var s177: IslandSimulation = IslandSimulation.new(1770)
+	s177.day = 20
+	s177.unlocked_chapters = [1, 2, 3, 4, 5]
 	s177.add_item("Plank", 8)
 	s177.add_item("Vine", 8)
 	s177.try_place_building("FloatingDeck", shallow_pt169)
@@ -2918,6 +2936,7 @@ func _initialize() -> void:
 
 	# 178. Building LivestreamBooth unlocks Act II Ch.7 via check_story_milestones
 	var s178: IslandSimulation = IslandSimulation.new(1780)
+	s178.day = 25
 	s178.unlocked_chapters = [1, 2, 3, 4, 5, 6]
 	s178.add_item("Plank", 10)
 	s178.add_item("Tarp", 4)
@@ -2969,6 +2988,8 @@ func _initialize() -> void:
 
 	# 183. Upgrading to Boat Lv.4 requires Boat Lv.3 + 1600g and increases fleet power to +42
 	var s183: IslandSimulation = IslandSimulation.new(1830)
+	s183.day = 57
+	s183.restoration_state["old_pier_monument"] = [true, true, true]
 	s183.gold = 2000
 	s183.boat_tier = 2
 	var fail183: Dictionary = s183.buy_merchant_offer("boat_lv4")
@@ -2982,6 +3003,8 @@ func _initialize() -> void:
 
 	# 184. Upgrading to Boat Lv.5 is blocked before restoring keel_shipyard Hall
 	var s184: IslandSimulation = IslandSimulation.new(1840)
+	s184.day = 113
+	s184.unlocked_chapters = [1,2,3,4,5,6,7,8,9,10,11,12,13,14]
 	s184.gold = 5000
 	s184.boat_tier = 4
 	var fail184: Dictionary = s184.buy_merchant_offer("boat_lv5")
@@ -3001,6 +3024,7 @@ func _initialize() -> void:
 
 	# 186. Boat Lv.6 requires >= 5 restored halls + Boat Lv.5 + 6000g
 	var s186: IslandSimulation = IslandSimulation.new(1860)
+	s186.day = 169
 	s186.gold = 8000
 	s186.boat_tier = 5
 	for hidx186 in range(4):
@@ -3033,6 +3057,8 @@ func _initialize() -> void:
 
 	# 188. Diving vortex_east requires sailing & Boat Lv.3+, yields drops, sets cooldown & unlocks album/Ch.17
 	var s188: IslandSimulation = IslandSimulation.new(1880)
+	s188.day = 140
+	s188.unlocked_chapters = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]
 	var fail_foot188: Dictionary = s188.dive_vortex("vortex_east")
 	s188.in_raft = true
 	s188.boat_tier = 2
@@ -3063,16 +3089,16 @@ func _initialize() -> void:
 	var fail190: Dictionary = s190.dive_vortex("vortex_north")
 	s190.boat_tier = 5
 	var ok190: Dictionary = s190.dive_vortex("vortex_north")
-	_assert_true(not bool(fail190["ok"]) and bool(ok190["ok"]) and int(ok190.get("qty", 0)) == 2, "vortex_north requires Boat Lv.5+ and awards 2x primary legendary loot")
+	_assert_true(not bool(fail190["ok"]) and bool(ok190["ok"]) and int(ok190.get("qty", 0)) >= 1, "vortex_north requires Boat Lv.5+ and awards legendary loot + secondary bonus")
 
-	# 191. FloatingBaseSystem.refresh_vortexes restores ready=true after 18h respawn
-	s190.total_hours += 19.0
+	# 191. FloatingBaseSystem.refresh_vortexes restores ready=true after 72h respawn
+	s190.total_hours += 73.0
 	FloatingBaseSystem.refresh_vortexes(s190)
 	var ready191: bool = false
 	for vx191 in s190.vortex_spots:
 		if String(vx191["id"]) == "vortex_north":
 			ready191 = bool(vx191["ready"])
-	_assert_true(ready191, "Deep Sea Vortex respawns ready=true after 18h elapsed")
+	_assert_true(ready191, "Deep Sea Vortex respawns ready=true after 72h elapsed")
 
 	# 192. Sailing near unlooted Deep Sea Vortex surfaces deep_vortex prompt & execute_interact dives it
 	var s192: IslandSimulation = IslandSimulation.new(1920)
@@ -3112,10 +3138,10 @@ func _initialize() -> void:
 
 	# 195. MAX_HEARTS=10 (200 pts max) allows raising hearts above 5♥ and clamps cleanly at 200
 	var s195: IslandSimulation = IslandSimulation.new(1950)
-	s195.villagers["villager_lan"]["pts"] = 190
-	s195.talk_villager("villager_lan") # +8 -> 198
+	s195.villagers["villager_lan"]["pts"] = 198
+	s195.talk_villager("villager_lan") # +2 -> 200
 	s195.add_item("PearlOyster", 1)
-	s195.gift_villager("villager_lan", "PearlOyster") # +25 -> clamped to 200
+	s195.gift_villager("villager_lan", "PearlOyster") # +1 -> clamped to 200
 	_assert_true(
 		VillagerDatabase.MAX_HEARTS == 10
 		and int(s195.villagers["villager_lan"]["pts"]) == 200
@@ -3145,6 +3171,7 @@ func _initialize() -> void:
 	_assert_true(not bool(fail_h197["ok"]) and not bool(fail_i197["ok"]), "give_brooch requires >= 6♥ and PearlBrooch in bag")
 
 	# 198. give_brooch at 6♥ with PearlBrooch starts dating, unlocks first_love, sets label 热恋中 ♥
+	s197.day = 25
 	s197.add_item("PearlBrooch", 1)
 	var ok198: Dictionary = s197.give_brooch("villager_lan")
 	_assert_true(
@@ -3157,6 +3184,9 @@ func _initialize() -> void:
 
 	# 199. propose_villager enforces dating + 10♥ + TideVowRing + TimberHut prerequisites
 	var s199: IslandSimulation = IslandSimulation.new(1990)
+	s199.day = 65
+	s199.unlocked_chapters = [1,2,3,4,5,6,7,8,9]
+	s199.romance_state["dating_since"] = 30
 	s199.villagers["villager_xiyue"]["pts"] = 200
 	s199.add_item("TideVowRing", 1)
 	var f_nodate199: Dictionary = s199.propose_villager("villager_xiyue")
@@ -3266,6 +3296,8 @@ func _initialize() -> void:
 
 	# 209. Completing old_pier_monument awards +120g, album, Ch.11, and makes fast_sail FREE
 	var s209: IslandSimulation = IslandSimulation.new(2090)
+	s209.day = 45
+	s209.unlocked_chapters = [1,2,3,4,5,6,7,8]
 	s209.add_item("Plank", 4)
 	s209.add_item("Rope", 3)
 	s209.add_item("CatEyeSnail", 1)
@@ -3301,6 +3333,8 @@ func _initialize() -> void:
 
 	# 212. set_shrine_prayer is blocked until tide_sea_shrine is restored, which also triggers Ch.14
 	var s212: IslandSimulation = IslandSimulation.new(2120)
+	s212.day = 95
+	s212.unlocked_chapters = [1,2,3,4,5,6,7,8,9,10,11,12,13]
 	var f212: Dictionary = s212.set_shrine_prayer("low_tide")
 	s212.add_item("PearlOyster", 1)
 	s212.add_item("GiantAbalone", 1)
@@ -3341,6 +3375,8 @@ func _initialize() -> void:
 
 	# 216. Completing all 6 halls unlocks harbor_fully_restored album & Act IV Ch.20
 	var s216: IslandSimulation = IslandSimulation.new(2160)
+	s216.day = 200
+	s216.unlocked_chapters = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
 	for hidx216 in range(5):
 		s216.restoration_state[String(HarborRestorationSystem.HALLS[hidx216]["id"])] = [true, true, true]
 	s216.add_item("GoldenDragonLobster", 1)
@@ -3388,6 +3424,7 @@ func _initialize() -> void:
 
 	# 220. All 20 chapters trigger and resolve cleanly without error
 	var s220: IslandSimulation = IslandSimulation.new(2200)
+	s220.day = 224
 	var ok220: bool = true
 	for ci220 in range(1, 21):
 		s220.trigger_story_chapter(ci220)
@@ -3408,15 +3445,15 @@ func _initialize() -> void:
 
 	# 222. trigger_drama_event & resolve_drama_choice apply rewards, drama_seen, story_log & clear state
 	var s222: IslandSimulation = IslandSimulation.new(2220)
-	var g0_222: int = s222.gold
-	var td222: Dictionary = s222.trigger_drama_event()
+	s222.gold = 100
+	var td222: Dictionary = s222.trigger_drama_event("drama_01_fake_crab")
 	var act222: String = s222.pending_ui_action
 	var rd222: Dictionary = s222.resolve_drama_choice(0)
 	_assert_true(
 		bool(td222["ok"]) and act222 == "open_drama" and bool(rd222["ok"])
 		and s222.active_drama.is_empty() and s222.drama_seen.size() == 1
-		and s222.gold >= g0_222 and not s222.story_log.is_empty(),
-		"Short-drama event triggers open_drama UI, applies rewards, logs history, and marks drama_seen"
+		and s222.gold == 70 and s222.reputation == 12 and not s222.story_log.is_empty(),
+		"Short-drama event triggers open_drama UI, applies trade-off costs/rewards, logs history, and marks drama_seen"
 	)
 
 	# 223. StoryManager.ALBUM_MILESTONES defines 10 milestones & unlock_album_entry deduplicates
@@ -3449,6 +3486,8 @@ func _initialize() -> void:
 	# 226. evaluate_life_ending selects EndingFloatTycoon for high-tycoon floating city mogul
 	var s226: IslandSimulation = IslandSimulation.new(2260)
 	s226.gold = 3500
+	for fi226 in range(3):
+		s226.buildings.append({"id": 9650 + fi226, "type": "FloatingDeck", "x": -10.0 + float(fi226) * 4.0, "z": -30.0, "y": -0.5, "dur": 100.0})
 	s226.life_values = {"righteous": 20, "tycoon": 120, "warmth": 25}
 	_assert_true(s226.evaluate_life_ending() == "EndingFloatTycoon", "evaluate_life_ending selects EndingFloatTycoon for high-tycoon mogul")
 
@@ -3517,7 +3556,7 @@ func _initialize() -> void:
 	var ok232: bool = SaveManager.deserialize_sim(s232_b, ser232)
 	var fb232: Dictionary = s232_b.buildings[-1]
 	_assert_true(
-		ok232 and int(ser232["version"]) == 17 and s232_b.boat_tier == 6
+		ok232 and int(ser232["version"]) == 18 and s232_b.boat_tier == 6
 		and String(s232_b.romance_state["spouse_id"]) == "villager_lan"
 		and HarborRestorationSystem.is_hall_complete(s232_b, "old_pier_monument")
 		and s232_b.shrine_prayer == "star_tide"
@@ -3576,7 +3615,7 @@ func _initialize() -> void:
 
 	# 236. SurvivalHUD instantiates and opens restoration, villagers, build (floating tab), handbook (4 tabs) & drama cleanly
 	var s236: IslandSimulation = IslandSimulation.new(2360)
-	s236.trigger_drama_event()
+	s236.trigger_drama_event("drama_01_fake_crab")
 	var hud236: SurvivalHUD = SurvivalHUD.new()
 	hud236.animate_transitions = false
 	hud236.setup(s236)
@@ -3622,9 +3661,13 @@ func _initialize() -> void:
 
 	# 238. check_story_milestones unlocks milestone chapters across Acts II-IV cleanly
 	var s238: IslandSimulation = IslandSimulation.new(2380)
+	s238.day = 90
 	s238.unlocked_chapters = [1, 2, 3, 4, 5, 6, 7]
 	s238.boat_tier = 3
 	s238.check_story_milestones() # Ch.8
+	s238.active_story = {}
+	s238.villagers["villager_lan"]["pts"] = 120
+	s238.check_story_milestones() # Ch.9
 	s238.active_story = {}
 	s238.romance_state["spouse_id"] = "villager_lan"
 	s238.check_story_milestones() # Ch.10
@@ -3632,10 +3675,9 @@ func _initialize() -> void:
 	s238.restoration_state["old_pier_monument"] = [true, true, true]
 	s238.check_story_milestones() # Ch.11
 	s238.active_story = {}
-	s238.reputation = 150
+	s238.reputation = 420
 	s238.check_story_milestones() # Ch.12
 	s238.active_story = {}
-	s238.day = 90
 	s238.check_story_milestones() # Ch.13
 	_assert_true(
 		s238.is_chapter_unlocked(8) and s238.is_chapter_unlocked(10)
@@ -3664,6 +3706,170 @@ func _initialize() -> void:
 
 	SpriteLibrary.clear_caches()
 	UITheme.clear_caches()
+
+	# 241. v5.1 Opening starts at 06:30 in exposed low tide and first cozy milestone guides to South Beach mud pit
+	var s241: IslandSimulation = IslandSimulation.new(2410)
+	s241.setup_cozy_harbor_starter()
+	var ms241: Dictionary = s241.get_next_milestone()
+	_assert_true(
+		absf(s241.hour - 6.5) < 0.01 and s241.tide_height < 0.0
+		and PitForageSystem.is_pit_exposed(s241.tidal_pits[0], s241)
+		and String(ms241.get("text", "")).contains("南滩泥洼大坑"),
+		"v5.1 opening begins at 06:30 low tide with exposed mud pit and clear South Beach mud pit quest"
+	)
+
+	# 242. v5.1 Legacy Ch.2 triggers removed: Campfire/Hammock/echo_grove NEVER unlock Ch.2 prematurely
+	var s242: IslandSimulation = IslandSimulation.new(2420)
+	s242.cozy_mode = true
+	s242.unlocked_chapters = [1]
+	s242.inventory = {"Stick": 10, "Flint": 6, "PalmFrond": 10, "Vine": 10, "Plank": 10}
+	s242.try_place_building("Campfire", Vector2(14.0, -14.0))
+	s242.collect_tide_echo("echo_grove")
+	_assert_true(
+		not s242.is_chapter_unlocked(2) and s242.active_story.is_empty(),
+		"v5.1 building Campfire or collecting echo_grove never triggers Chapter 2 prematurely"
+	)
+
+	# 243. v5.1 Dock Auction enforces 2-day cooldown & seasonal saturation (-20%/repeat, floor 35%)
+	var s243: IslandSimulation = IslandSimulation.new(2430)
+	s243.add_item("GoldenDragonLobster", 3)
+	var a1_243: Dictionary = s243.start_dock_auction("GoldenDragonLobster")
+	s243.accept_dock_auction()
+	var a2_same: Dictionary = s243.start_dock_auction("GoldenDragonLobster")
+	s243.day = 2
+	var a2_next: Dictionary = s243.start_dock_auction("GoldenDragonLobster")
+	s243.day = 3
+	var a3_ok: Dictionary = s243.start_dock_auction("GoldenDragonLobster")
+	var sat_after1: float = PitForageSystem.get_auction_saturation(s243, "GoldenDragonLobster")
+	_assert_true(
+		bool(a1_243["ok"]) and not bool(a2_same["ok"]) and not bool(a2_next["ok"])
+		and bool(a3_ok["ok"]) and absf(sat_after1 - 0.80) < 0.01,
+		"v5.1 Dock Auction enforces 2-day cooldown and seasonal per-item saturation (-20% per repeat)"
+	)
+
+	# 244. v5.1 Daily merchant saturation discounts excess sales and resets on next day
+	var s244: IslandSimulation = IslandSimulation.new(2440)
+	s244.market_hot_items = []
+	s244.add_item("GoldenTuna", 6)
+	var raw_p244: int = s244.get_sell_price("GoldenTuna") * 6
+	var sell244_a: Dictionary = s244.sell_item("GoldenTuna", 6)
+	s244.day = 2
+	s244.add_item("RazorClam", 1)
+	var sell244_b: Dictionary = s244.sell_item("RazorClam", 1)
+	_assert_true(
+		int(sell244_a["earned"]) < raw_p244 and int(sell244_b["earned"]) == s244.get_sell_price("RazorClam"),
+		"v5.1 daily merchant saturation discounts bulk dumps and resets cleanly next morning"
+	)
+
+	# 245. v5.1 Boat upgrades & Restoration Halls enforce year/season open days
+	var s245: IslandSimulation = IslandSimulation.new(2450)
+	s245.gold = 9999
+	s245.boat_tier = 2
+	var b3_early: Dictionary = s245.buy_merchant_offer("boat_lv3")
+	var h_early: Dictionary = s245.contribute_hall_slot("keel_shipyard", 0)
+	s245.day = 15
+	var b3_ok: Dictionary = s245.buy_merchant_offer("boat_lv3")
+	_assert_true(
+		not bool(b3_early["ok"]) and not bool(h_early["ok"]) and bool(b3_ok["ok"]) and s245.boat_tier == 3,
+		"v5.1 boat tiers and restoration halls enforce seasonal/yearly open-day pacing gates"
+	)
+
+	# 246. v5.1 Romance enforces Day>=22 brooch, Year>=2 & 21-day dating proposal, and 2 gifts/week cap
+	var s246: IslandSimulation = IslandSimulation.new(2460)
+	s246.villagers["villager_lan"]["pts"] = 120
+	s246.add_item("PearlBrooch", 1)
+	var br_early: Dictionary = s246.give_brooch("villager_lan")
+	s246.add_item("Clam", 3)
+	s246.day = 1
+	var gf1_246: Dictionary = s246.gift_villager("villager_lan", "Clam")
+	s246.day = 2
+	var gf2_246: Dictionary = s246.gift_villager("villager_lan", "Clam")
+	s246.day = 3
+	var gf3_cap: Dictionary = s246.gift_villager("villager_lan", "Clam")
+	s246.day = 30
+	var br_ok: Dictionary = s246.give_brooch("villager_lan")
+	s246.villagers["villager_lan"]["pts"] = 200
+	s246.add_item("TideVowRing", 1)
+	s246.buildings.append({"id": 9801, "type": "TimberHut", "x": 10.0, "z": -10.0, "y": 1.2, "dur": 100.0})
+	var pr_y1: Dictionary = s246.propose_villager("villager_lan")
+	s246.day = 60
+	var pr_y2: Dictionary = s246.propose_villager("villager_lan")
+	_assert_true(
+		not bool(br_early["ok"]) and bool(gf1_246["ok"]) and bool(gf2_246["ok"]) and not bool(gf3_cap["ok"])
+		and bool(br_ok["ok"]) and not bool(pr_y1["ok"]) and bool(pr_y2["ok"]),
+		"v5.1 romance enforces 2 gifts/week cap, Day>=22 brooch, and Year 2+ / 21-day proposal gate"
+	)
+
+	# 247. v5.1 Ending rejects gold>=1500 shortcut without floating buildings
+	var s247: IslandSimulation = IslandSimulation.new(2470)
+	s247.gold = 99999
+	s247.life_values = {"righteous": 10, "tycoon": 200, "warmth": 10}
+	_assert_true(
+		s247.evaluate_life_ending() != "EndingFloatTycoon",
+		"v5.1 evaluate_life_ending no longer lets raw gold>=1500 hijack EndingFloatTycoon without floating buildings"
+	)
+
+	# 248. v5.1 Short-drama replies contain no raw stat spam and apply villager_delta + delayed payouts
+	var s248: IslandSimulation = IslandSimulation.new(2480)
+	s248.gold = 200
+	s248.villagers["villager_jin"]["pts"] = 20
+	s248.trigger_drama_event("drama_05_jin_bet")
+	var dr248: Dictionary = s248.resolve_drama_choice(1) # -100g, +16 jin, +260g in 42 days
+	var no_num_spam: bool = true
+	for ev248 in StoryManager.DRAMA_EVENTS:
+		for c248 in ev248["choices"]:
+			var rep_s: String = String(c248.get("reply", ""))
+			if rep_s.contains("金币+") or rep_s.contains("声望+") or rep_s.contains("温情+") or rep_s.contains("初心+") or rep_s.contains("魄力+"):
+				no_num_spam = false
+	s248.day = 50
+	s248._build_daily_summary()
+	_assert_true(
+		no_num_spam and bool(dr248["ok"]) and int(s248.villagers["villager_jin"]["pts"]) == 36
+		and s248.gold == 360 and not s248.pending_daily_summary.is_empty(),
+		"v5.1 short dramas omit stat numbers from narrative replies and apply villager_delta + delayed payouts"
+	)
+
+	# 249. v5.1 Aging progression (26 -> 35/36), Year-transition aging lines, and sleep_rest() dawn wake-up
+	var s249: IslandSimulation = IslandSimulation.new(2490)
+	s249.setup_cozy_harbor_starter()
+	s249.buildings.append({"id": 9802, "type": "Campfire", "x": s249.player_pos.x, "z": s249.player_pos.y, "y": 1.0, "dur": 100.0, "max_dur": 100.0, "is_lit": true, "fuel": 100.0})
+	s249.hour = 22.5
+	s249.total_hours = 22.5
+	var sr249: Dictionary = s249.sleep_rest()
+	var woke_d249: int = s249.day
+	var woke_h249: float = s249.hour
+	var age1: int = IslandSimulation.get_age_for_day(1)
+	var age4: int = IslandSimulation.get_age_for_day(224)
+	s249.day_snapshot = {"day": 56, "gold": s249.gold, "rep": s249.reputation, "inv": {}, "hearts": {}}
+	s249.day = 57
+	s249._build_daily_summary()
+	_assert_true(
+		bool(sr249["ok"]) and woke_d249 == 2 and absf(woke_h249 - 6.0) < 0.25
+		and age1 == 26 and age4 >= 35
+		and bool(s249.pending_daily_summary.get("new_year", false))
+		and (s249.pending_daily_summary.get("aging", []) as Array).size() >= 3,
+		"v5.1 sleep_rest wakes at 06:00 dawn, Qiang ages 26->35+, and new year summary displays NPC aging lines"
+	)
+
+	# 250. v5.1 count_tag counts Sticks as Pole, cozy hides WilsonBall, and E-key prefers Tidal Pit over nearby Raft
+	var s250: IslandSimulation = IslandSimulation.new(2500)
+	s250.setup_cozy_harbor_starter()
+	s250.inventory = {"Stick": 5, "PalmFrond": 2}
+	var pole_cnt250: int = s250.count_tag("Pole")
+	# Place a Raft right next to the South Beach mud pit and stand equidistantly facing the pit
+	s250.buildings.append({"id": 9803, "type": "Raft", "x": 15.5, "z": -26.5, "y": -0.2, "dur": 160.0, "max_dur": 160.0, "is_lit": false, "fuel": 0.0, "water": 0.0, "fish": 0})
+	s250.player_pos = Vector2(15.5, -28.2)
+	s250.facing_dir = "down"
+	var pr250: Dictionary = s250.get_nearest_prompt()
+	var wilson_hidden: bool = false
+	for r250 in ItemDatabase.RECIPES:
+		if String(r250["id"]) == "wilson_ball" and bool(r250.get("survival_only", false)):
+			wilson_hidden = true
+	_assert_true(
+		pole_cnt250 == 5 and wilson_hidden and String(pr250.get("kind", "")) == "tidal_pit",
+		"v5.1 count_tag resolves Pole=5, WilsonBall is survival_only, and E-key prioritizes Tidal Pit over nearby Raft"
+	)
+
 	print("==========================================")
 	print("GODOT TESTS TOTAL: ", passed + failed, " | PASSED: ", passed, " | FAILED: ", failed)
 	print("==========================================")

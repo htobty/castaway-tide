@@ -191,7 +191,7 @@ func _initialize() -> void:
 						sim.contribute_hall_slot(hid, si)
 
 		# 7. Run Dock Auction when holding an auctionable treasure not needed by an incomplete hall
-		if sim.has_auctionable_treasure():
+		if sim.has_auctionable_treasure() and (sim.count_building_type("LivestreamBooth") > 0 or sim.count_item("PearlOyster") != 1 or PitForageSystem.get_auctionable_items(sim).size() > 1):
 			var auc_r: Dictionary = sim.start_dock_auction()
 			if bool(auc_r.get("ok", false)):
 				sim.auction_tactic("show_live")
@@ -278,17 +278,17 @@ func _initialize() -> void:
 				var p_st: Dictionary = sim.set_shrine_prayer("star_tide")
 				shrine_prayed_star = bool(p_st.get("ok", false))
 
-		# 14. Seasonal Festivals + Short-Drama Events (every 16 days) + Story Milestones
+		# 14. Daily summary (natural dramas, payouts, aging) + Seasonal Festivals + Story Milestones
+		if target_day > 1:
+			sim._build_daily_summary()
+		if not sim.active_drama.is_empty():
+			var dr_rs: Dictionary = sim.resolve_drama_choice(dramas_resolved % 2)
+			if bool(dr_rs.get("ok", false)):
+				dramas_resolved += 1
 		if not CalendarFestivalSystem.get_festival_for_day(sim.day).is_empty():
 			var fr_fest: Dictionary = sim.claim_today_festival()
 			if bool(fr_fest.get("ok", false)):
 				festivals_claimed += 1
-		if dramas_resolved < 12 and target_day % 16 == 4:
-			var dr_tr: Dictionary = sim.trigger_drama_event()
-			if bool(dr_tr.get("ok", false)):
-				var dr_rs: Dictionary = sim.resolve_drama_choice(dramas_resolved % 2)
-				if bool(dr_rs.get("ok", false)):
-					dramas_resolved += 1
 
 		sim.check_story_milestones()
 		if not sim.active_story.is_empty():
@@ -302,13 +302,20 @@ func _initialize() -> void:
 		_check(sim.gold >= 0, "Day %d negative gold (%d)" % [target_day, sim.gold])
 		_check(not is_nan(sim.player_pos.x) and not is_nan(sim.player_pos.y), "Day %d NaN player_pos" % target_day)
 
-		# 16. Mid-campaign SaveManager v17 integrity check on Year 2 Day 100
+		if target_day in [1, 3, 7, 14, 28, 56, 84, 112, 168, 224]:
+			print("  CURVE d=%3d | age=%2d | gold=%6d | boat=Lv.%d | halls=%d/6 | ch=%2d/20 | lan=%2d♥ | sp=%s | dr=%2d/12" % [
+				target_day, sim.get_qiang_age(), sim.gold, sim.boat_tier,
+				HarborRestorationSystem.get_completed_count(sim), sim.unlocked_chapters.size(),
+				sim.get_villager_heart_count("villager_lan"),
+				String(sim.romance_state.get("spouse_id", "-")), dramas_resolved
+			])
+		# 16. Mid-campaign SaveManager v18 integrity check on Year 2 Day 100
 		if target_day == 100:
 			var ser100: Dictionary = SaveManager.serialize_sim(sim)
 			var sim_chk: IslandSimulation = IslandSimulation.new(9999)
 			var ok_ld: bool = SaveManager.deserialize_sim(sim_chk, ser100)
 			mid_save_ok = (
-				ok_ld and int(ser100["version"]) == 17
+				ok_ld and int(ser100["version"]) == 18
 				and sim_chk.day == 100 and sim_chk.gold == sim.gold
 				and sim_chk.boat_tier == sim.boat_tier
 				and HarborRestorationSystem.get_completed_count(sim_chk) == HarborRestorationSystem.get_completed_count(sim)

@@ -84,6 +84,29 @@ const HALLS: Array = [
 ]
 
 
+# v5.1 十年节奏：殿堂按年份/季节逐座开放（第1年 1–2 座 → 第4年 6 座）
+const HALL_OPEN_DAY: Dictionary = {
+	"old_pier_monument": 1,
+	"seafood_market_hall": 15,
+	"keel_shipyard": 57,
+	"tide_sea_shrine": 85,
+	"village_teahouse": 113,
+	"decade_lighthouse": 169,
+}
+
+
+static func get_hall_open_day(hall_id: String) -> int:
+	return int(HALL_OPEN_DAY.get(hall_id, 1))
+
+
+static func is_hall_open(sim: IslandSimulation, hall_id: String) -> bool:
+	return sim.day >= get_hall_open_day(hall_id)
+
+
+static func get_hall_open_text(hall_id: String) -> String:
+	return "%s 开放" % CalendarFestivalSystem.format_date_compact(get_hall_open_day(hall_id))
+
+
 static func build_initial_state() -> Dictionary:
 	var st: Dictionary = {}
 	for h in HALLS:
@@ -139,6 +162,10 @@ static func contribute_slot(sim: IslandSimulation, hall_id: String, slot_idx: in
 	if bool(arr[slot_idx]):
 		return {"ok": false, "msg": "该收集项已完成供奉！"}
 
+	if not is_hall_open(sim, hall_id):
+		var msg_o: String = "「%s」还在荒废中，乡亲们说要等到%s才凑得齐人手" % [String(hdef["name"]), CalendarFestivalSystem.format_date_compact(get_hall_open_day(hall_id))]
+		sim.set_toast(msg_o, true)
+		return {"ok": false, "msg": msg_o}
 	var req: Dictionary = slots[slot_idx]
 	var iid: String = String(req["item"])
 	var qty: int = int(req["qty"])
@@ -187,8 +214,13 @@ static func set_shrine_prayer(sim: IslandSimulation, mode: String) -> Dictionary
 		return {"ok": false, "msg": msg_lk}
 	if not (mode in ["low_tide", "star_tide", "none"]):
 		return {"ok": false, "msg": "未知祈潮模式"}
+	if mode == "low_tide" and sim.day - sim.shrine_low_tide_day < 7:
+		var msg_cd: String = "海神刚显过灵，七日内不可再祈大退潮（还需 %d 天）" % (7 - (sim.day - sim.shrine_low_tide_day))
+		sim.set_toast(msg_cd, true)
+		return {"ok": false, "msg": msg_cd}
 	sim.shrine_prayer = mode
 	if mode == "low_tide":
+		sim.shrine_low_tide_day = sim.day
 		sim.tide_height = -0.35
 		for p in sim.tidal_pits:
 			p["looted"] = false

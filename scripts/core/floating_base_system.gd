@@ -361,7 +361,7 @@ static func interact_floating_building(sim: IslandSimulation, b: Dictionary) -> 
 				var msg_lc: String = "海景直播间刚播完爆款带货（全海产售价永久+20%%），%d 小时后可再开播！" % rem
 				sim.set_toast(msg_lc, false)
 				return {"ok": false, "msg": msg_lc}
-			b["cd_until"] = sim.total_hours + 18.0
+			b["cd_until"] = sim.total_hours + 36.0
 			var tip_gold: int = 60 + mini(80, int(sim.reputation / 4))
 			sim.gold += tip_gold
 			sim.reputation += 8
@@ -393,7 +393,7 @@ static func dive_vortex(sim: IslandSimulation, vortex_id: String) -> Dictionary:
 		sim.set_toast(msg_r, true)
 		return {"ok": false, "msg": msg_r}
 	if not bool(vx.get("ready", true)):
-		var msg_cd: String = "这处深海涡流刚捞空，18 小时后随深海寒流再度涌现！"
+		var msg_cd: String = "这处深海涡流刚捞空，要等三天后深海寒流回涌才会再现！"
 		sim.set_toast(msg_cd, false)
 		return {"ok": false, "msg": msg_cd}
 
@@ -404,12 +404,13 @@ static func dive_vortex(sim: IslandSimulation, vortex_id: String) -> Dictionary:
 			break
 
 	vx["ready"] = false
-	vx["respawn_h"] = sim.total_hours + 18.0
+	vx["respawn_h"] = sim.total_hours + 72.0
 	var primary: String = String(def_drops[sim._rng.randi() % def_drops.size()])
 	var secondary: String = String(def_drops[(sim._rng.randi() + 1) % def_drops.size()])
-	var bonus_qty: int = 2 if sim.boat_tier >= 5 else 1
+	var bonus_qty: int = 1
 	sim.add_item(primary, bonus_qty)
-	sim.add_item(secondary, 1)
+	if sim.boat_tier >= 5:
+		sim.add_item(secondary, 1)
 	if primary in ItemDatabase.SEAFOOD_CODEX_IDS:
 		sim._record_seafood_catch(primary, bonus_qty, 3)
 	if secondary in ItemDatabase.SEAFOOD_CODEX_IDS:

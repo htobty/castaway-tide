@@ -115,6 +115,8 @@ var _build_lbl: Label
 
 var _hotbar_slots: Array = []
 var _dock_root: Control
+var _hint_pill: PanelContainer
+var _hint_elapsed: float = 0.0
 
 var _inv_modal: ColorRect
 var _bag_grid: GridContainer
@@ -195,6 +197,9 @@ var _auc_moves_box: HBoxContainer
 var _auc_accept_btn: Button
 
 var _restoration_modal: ColorRect
+var _daily_modal: ColorRect
+var _daily_box: VBoxContainer
+var _daily_title: Label
 var _restoration_box: VBoxContainer
 var _restoration_hdr_lbl: Label
 
@@ -250,6 +255,15 @@ func _process(delta: float) -> void:
 		if _save_toast_pill != null:
 			_save_toast_pill.visible = _save_toast_t > 0.0
 			_save_toast_pill.modulate.a = clampf(_save_toast_t / 0.8, 0.0, 1.0)
+	if _hint_pill != null and sim != null:
+		var show_h: bool = (not is_title_visible()) and (not is_any_modal_open()) and (not photo_mode) and sim.end_state == "Playing" and sim.day == 1 and _hint_elapsed < 35.0
+		var done_basic: bool = sim.walk_dist > 4.0 and (sim.pits_cleared > 0 or int(sim.stats.get("harvested", 0)) > 0 or int(sim.stats.get("drift", 0)) > 0)
+		if show_h and not done_basic:
+			_hint_elapsed += delta
+			_hint_pill.visible = true
+			_hint_pill.modulate.a = clampf((35.0 - _hint_elapsed) / 2.5, 0.0, 1.0)
+		else:
+			_hint_pill.visible = false
 	if _track_toast_t > 0.0:
 		_track_toast_t = maxf(0.0, _track_toast_t - delta)
 		if _track_toast_pill != null:
@@ -374,7 +388,7 @@ func _build_ui() -> void:
 	_save_toast_pill.add_theme_stylebox_override("panel", UITheme.parchment_card("ready", 12, 4))
 	_save_toast_lbl = Label.new()
 	_save_toast_lbl.add_theme_font_override("font", font_serif_bold)
-	_save_toast_lbl.add_theme_font_size_override("font_size", 11)
+	_save_toast_lbl.add_theme_font_size_override("font_size", 13)
 	_save_toast_lbl.add_theme_color_override("font_color", UITheme.INK_GOOD)
 	_save_toast_pill.add_child(_save_toast_lbl)
 	toast_row.add_child(_save_toast_pill)
@@ -448,6 +462,30 @@ func _build_ui() -> void:
 	_dock_panel.add_theme_stylebox_override("panel", UITheme.hotbar_dock())
 	_dock_root.add_child(_dock_panel)
 
+	# v5.1 First-30s onboarding control-hint pill above bottom hotbar
+	var hint_wrap: CenterContainer = CenterContainer.new()
+	hint_wrap.anchor_left = 0.5
+	hint_wrap.anchor_right = 0.5
+	hint_wrap.anchor_top = 1.0
+	hint_wrap.anchor_bottom = 1.0
+	hint_wrap.offset_left = -380.0
+	hint_wrap.offset_right = 380.0
+	hint_wrap.offset_top = -114.0
+	hint_wrap.offset_bottom = -82.0
+	hint_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(hint_wrap)
+	_hint_pill = PanelContainer.new()
+	_hint_pill.visible = false
+	_hint_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_pill.add_theme_stylebox_override("panel", UITheme.parchment_card("gold", 16, 5))
+	var hint_l: Label = Label.new()
+	hint_l.text = "WASD / 点击移动  ·  E 互动盘坑  ·  V 出海  ·  Tab 背包  ·  H 图鉴"
+	hint_l.add_theme_font_override("font", font_serif_bold)
+	hint_l.add_theme_font_size_override("font_size", 13)
+	hint_l.add_theme_color_override("font_color", UITheme.INK_DARK)
+	_hint_pill.add_child(hint_l)
+	hint_wrap.add_child(_hint_pill)
+
 	var dock_hbox: HBoxContainer = HBoxContainer.new()
 	dock_hbox.add_theme_constant_override("separation", 6)
 	_dock_panel.add_child(dock_hbox)
@@ -474,7 +512,7 @@ func _build_ui() -> void:
 		k_lbl.text = str(idx + 1)
 		k_lbl.position = Vector2(5, 2)
 		k_lbl.add_theme_font_override("font", font_num_bold)
-		k_lbl.add_theme_font_size_override("font_size", 9)
+		k_lbl.add_theme_font_size_override("font_size", 10)
 		k_lbl.add_theme_color_override("font_color", Color("#8A7C6A"))
 		k_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot_btn.add_child(k_lbl)
@@ -484,7 +522,7 @@ func _build_ui() -> void:
 		cnt_lbl.size = Vector2(25, 14)
 		cnt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		cnt_lbl.add_theme_font_override("font", font_num_bold)
-		cnt_lbl.add_theme_font_size_override("font_size", 11)
+		cnt_lbl.add_theme_font_size_override("font_size", 13)
 		cnt_lbl.add_theme_color_override("font_color", UITheme.INK_DARK)
 		cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot_btn.add_child(cnt_lbl)
@@ -523,6 +561,7 @@ func _build_ui() -> void:
 	_build_villagers_modal()
 	_build_auction_modal()
 	_build_restoration_modal()
+	_build_daily_modal()
 	_build_save_modal()
 	_build_end_modal()
 	_build_title_overlay()
@@ -557,7 +596,7 @@ func _make_action_tile(short_lbl: String, key_str: String, tex: Texture2D, cb: C
 	kl.text = key_str
 	kl.position = Vector2(4, 2)
 	kl.add_theme_font_override("font", font_num_bold)
-	kl.add_theme_font_size_override("font_size", 8)
+	kl.add_theme_font_size_override("font_size", 10)
 	kl.add_theme_color_override("font_color", Color("#3C7E80") if accent_teal else Color("#8A7C6A"))
 	kl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(kl)
@@ -569,7 +608,7 @@ func _make_action_tile(short_lbl: String, key_str: String, tex: Texture2D, cb: C
 	sl.size = Vector2(52, 15)
 	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sl.add_theme_font_override("font", font_serif_bold)
-	sl.add_theme_font_size_override("font_size", 10)
+	sl.add_theme_font_size_override("font_size", 11)
 	sl.add_theme_color_override("font_color", Color("#235F62") if accent_teal else UITheme.INK_DARK)
 	sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(sl)
@@ -777,7 +816,7 @@ func _build_handbook_modal() -> void:
 	kb_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	kb_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	kb_lbl.add_theme_font_override("font", font_serif_reg)
-	kb_lbl.add_theme_font_size_override("font_size", 11)
+	kb_lbl.add_theme_font_size_override("font_size", 13)
 	kb_lbl.add_theme_color_override("font_color", UITheme.INK_MUTED)
 	kb_bar.add_child(kb_lbl)
 	m["body"].add_child(kb_bar)
@@ -968,7 +1007,7 @@ func _build_story_modal() -> void:
 	_story_speaker_lbl = Label.new()
 	_story_speaker_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_story_speaker_lbl.add_theme_font_override("font", font_serif_bold)
-	_story_speaker_lbl.add_theme_font_size_override("font_size", 11)
+	_story_speaker_lbl.add_theme_font_size_override("font_size", 13)
 	_story_speaker_lbl.add_theme_color_override("font_color", UITheme.INK_SEA)
 	sp_pill.add_child(_story_speaker_lbl)
 	left_v.add_child(sp_pill)
@@ -1061,7 +1100,7 @@ func _build_villager_modal() -> void:
 	_v_title_lbl = Label.new()
 	_v_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_v_title_lbl.add_theme_font_override("font", font_serif_bold)
-	_v_title_lbl.add_theme_font_size_override("font_size", 11)
+	_v_title_lbl.add_theme_font_size_override("font_size", 13)
 	_v_title_lbl.add_theme_color_override("font_color", UITheme.INK_SEA)
 	title_pill.add_child(_v_title_lbl)
 	left_v.add_child(title_pill)
@@ -1111,7 +1150,7 @@ func _build_villager_modal() -> void:
 	_v_quest_lbl = Label.new()
 	_v_quest_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_v_quest_lbl.add_theme_font_override("font", font_serif_reg)
-	_v_quest_lbl.add_theme_font_size_override("font_size", 11)
+	_v_quest_lbl.add_theme_font_size_override("font_size", 13)
 	_v_quest_lbl.add_theme_color_override("font_color", UITheme.INK_BODY)
 	_v_quest_card.add_child(_v_quest_lbl)
 	right_v.add_child(_v_quest_card)
@@ -1206,7 +1245,7 @@ func refresh_villager_modal(vid: String) -> void:
 		var req_qty: int = int(q.get("qty", 1))
 		var have_q: int = sim.count_item(req_id)
 		var rname_q: String = String(ItemDatabase.get_item(req_id).get("name", req_id))
-		var rew_parts: Array = ["%d金" % int(q.get("reward_gold", 0)), "+30好感"]
+		var rew_parts: Array = ["%d金" % int(q.get("reward_gold", 0)), "增进好感"]
 		var rew_item: String = String(q.get("reward_item", ""))
 		var rew_qty: int = int(q.get("reward_qty", 0))
 		if not rew_item.is_empty() and rew_qty > 0:
@@ -1228,7 +1267,7 @@ func refresh_villager_modal(vid: String) -> void:
 	var gifted_today: bool = int(vs.get("last_gift_day", 0)) >= sim.day
 	var vid_cap: String = vid
 
-	var talk_b: Button = _make_button("今日已聊" if talked_today else "聊天 +8♥", "pill" if talked_today else "teal", func() -> void:
+	var talk_b: Button = _make_button("今日已聊" if talked_today else "闲聊几句", "pill" if talked_today else "teal", func() -> void:
 		villager_talk_requested.emit(vid_cap)
 	, Vector2(96, 34), 12, 10, 4)
 	_v_actions_box.add_child(talk_b)
@@ -1322,7 +1361,7 @@ func refresh_villager_modal(vid: String) -> void:
 			gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			gl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			gl.add_theme_font_override("font", font_serif_bold if is_disc_loved else font_serif_reg)
-			gl.add_theme_font_size_override("font_size", 10)
+			gl.add_theme_font_size_override("font_size", 12)
 			gl.add_theme_color_override("font_color", Color("#8C4A12") if is_disc_loved else UITheme.INK_DARK)
 			gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			gh.add_child(gl)
@@ -1341,7 +1380,7 @@ func _build_villagers_modal() -> void:
 	var m: Dictionary = _create_modal_backdrop("岛民名录与浪漫羁绊（全10位）", 884, 620, "portrait_npc_mu")
 	_villagers_modal = m["backdrop"]
 	var sub_l: Label = Label.new()
-	sub_l.text = "每天聊天 +8♥ · 赠礼最高 +25♥ · 好感上限 10♥ · 小岚/汐月/小渔支持 6♥ 定情与 10♥ 潮汐求婚成家"
+	sub_l.text = "每天可闲聊一次 · 每周最多赠礼两次 · 感情细水长流，第2年春起可携「潮汐誓约戒」求婚"
 	sub_l.add_theme_font_override("font", font_serif_reg)
 	sub_l.add_theme_font_size_override("font_size", 12)
 	sub_l.add_theme_color_override("font_color", UITheme.INK_MUTED)
@@ -1420,7 +1459,7 @@ func refresh_villagers_directory() -> void:
 		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		hl.add_theme_font_override("font", font_serif_bold)
-		hl.add_theme_font_size_override("font_size", 11)
+		hl.add_theme_font_size_override("font_size", 12)
 		hl.add_theme_color_override("font_color", Color("#C94A4A") if is_rom else Color("#A55C32"))
 		nr.add_child(hl)
 		rv.add_child(nr)
@@ -1431,7 +1470,7 @@ func refresh_villagers_directory() -> void:
 			"今日已聊" if talked else "待聊天", "已赠礼" if gifted else "可赠礼", pts
 		]
 		loc_l.add_theme_font_override("font", font_serif_reg)
-		loc_l.add_theme_font_size_override("font_size", 10)
+		loc_l.add_theme_font_size_override("font_size", 13)
 		loc_l.add_theme_color_override("font_color", UITheme.INK_SEA if unlocked else UITheme.INK_MUTED)
 		rv.add_child(loc_l)
 
@@ -1446,7 +1485,7 @@ func refresh_villagers_directory() -> void:
 			fav_l.text = "已知最爱：%s" % " / ".join(fn)
 		fav_l.clip_text = true
 		fav_l.add_theme_font_override("font", font_serif_reg)
-		fav_l.add_theme_font_size_override("font_size", 10)
+		fav_l.add_theme_font_size_override("font_size", 13)
 		fav_l.add_theme_color_override("font_color", UITheme.INK_BODY)
 		rv.add_child(fav_l)
 
@@ -1464,7 +1503,7 @@ func refresh_villagers_directory() -> void:
 			q_l.text = "心愿：%s（%d/%d）" % [String(q["title"]), sim.count_item(req_id), int(q["qty"])]
 			q_l.add_theme_color_override("font_color", UITheme.INK_GOOD if q_can else UITheme.INK_GOLD)
 		q_l.add_theme_font_override("font", font_serif_bold if q_can else font_serif_reg)
-		q_l.add_theme_font_size_override("font_size", 10)
+		q_l.add_theme_font_size_override("font_size", 13)
 		bt_row.add_child(q_l)
 
 		var vid_cap: String = vid
@@ -1637,9 +1676,9 @@ func _build_title_overlay() -> void:
 	conch_tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	eyebrow_h.add_child(conch_tr)
 	var sub_lbl: Label = Label.new()
-	sub_lbl.text = "QIANG'S COASTAL LIFE  ·  完整版 v5.0"
+	sub_lbl.text = "QIANG'S COASTAL LIFE  ·  完整版 v5.1"
 	sub_lbl.add_theme_font_override("font", font_serif_bold)
-	sub_lbl.add_theme_font_size_override("font_size", 11)
+	sub_lbl.add_theme_font_size_override("font_size", 13)
 	sub_lbl.add_theme_color_override("font_color", Color("#786B5B"))
 	eyebrow_h.add_child(sub_lbl)
 	col.add_child(eyebrow_h)
@@ -1736,7 +1775,7 @@ func _build_title_overlay() -> void:
 	_title_music_lbl.text = "♪ 晴日微风 · Sunlit Breeze"
 	_title_music_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_music_lbl.add_theme_font_override("font", font_serif_reg)
-	_title_music_lbl.add_theme_font_size_override("font_size", 11)
+	_title_music_lbl.add_theme_font_size_override("font_size", 13)
 	_title_music_lbl.add_theme_color_override("font_color", UITheme.INK_BODY)
 	_title_music_pill.add_child(_title_music_lbl)
 	_title_overlay.add_child(_title_music_pill)
@@ -1801,7 +1840,7 @@ func _build_audio_popover() -> void:
 	var eye_l: Label = Label.new()
 	eye_l.text = "正在播放 · 原声配乐"
 	eye_l.add_theme_font_override("font", font_serif_reg)
-	eye_l.add_theme_font_size_override("font_size", 10)
+	eye_l.add_theme_font_size_override("font_size", 12)
 	eye_l.add_theme_color_override("font_color", UITheme.INK_MUTED)
 	hdr_h.add_child(eye_l)
 	vb.add_child(hdr_h)
@@ -1817,7 +1856,7 @@ func _build_audio_popover() -> void:
 	_audio_sub_lbl = Label.new()
 	_audio_sub_lbl.text = "Sunlit Breeze"
 	_audio_sub_lbl.add_theme_font_override("font", font_num_bold)
-	_audio_sub_lbl.add_theme_font_size_override("font_size", 10)
+	_audio_sub_lbl.add_theme_font_size_override("font_size", 13)
 	_audio_sub_lbl.add_theme_color_override("font_color", UITheme.INK_SEA)
 	track_v.add_child(_audio_sub_lbl)
 	vb.add_child(track_v)
@@ -1860,7 +1899,7 @@ func _build_audio_popover() -> void:
 		vl.custom_minimum_size = Vector2(34, 0)
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		vl.add_theme_font_override("font", font_num_bold)
-		vl.add_theme_font_size_override("font_size", 11)
+		vl.add_theme_font_size_override("font_size", 12)
 		vl.add_theme_color_override("font_color", UITheme.INK_MUTED)
 		rh.add_child(vl)
 		vb.add_child(rh)
@@ -1903,7 +1942,7 @@ func _build_photo_hint_pill() -> void:
 	lbl.text = "★ 拍照模式 · 按 P 或 ESC 退出"
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", font_serif_bold)
-	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_font_size_override("font_size", 13)
 	lbl.add_theme_color_override("font_color", UITheme.INK_BODY)
 	_photo_hint_pill.add_child(lbl)
 	add_child(_photo_hint_pill)
@@ -2026,7 +2065,7 @@ func _build_toast_and_memory_ui() -> void:
 	_track_toast_lbl = Label.new()
 	_track_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_track_toast_lbl.add_theme_font_override("font", font_serif_reg)
-	_track_toast_lbl.add_theme_font_size_override("font_size", 11)
+	_track_toast_lbl.add_theme_font_size_override("font_size", 13)
 	_track_toast_lbl.add_theme_color_override("font_color", UITheme.INK_SEA)
 	_track_toast_pill.add_child(_track_toast_lbl)
 	add_child(_track_toast_pill)
@@ -2115,7 +2154,7 @@ func _populate_ending_badges(box: HBoxContainer, unlocked: Array, _parchment_bg:
 		var l: Label = Label.new()
 		l.text = sp[1] + (" ✓" if got else "")
 		l.add_theme_font_override("font", font_serif_bold if got else font_serif_reg)
-		l.add_theme_font_size_override("font_size", 11)
+		l.add_theme_font_size_override("font_size", 12)
 		l.add_theme_color_override("font_color", UITheme.INK_GOLD if got else UITheme.INK_MUTED)
 		hb.add_child(l)
 		badge.add_child(hb)
@@ -2206,11 +2245,13 @@ func close_all_modals() -> void:
 		_auction_modal.visible = false
 	if _restoration_modal != null:
 		_restoration_modal.visible = false
+	if _daily_modal != null:
+		_daily_modal.visible = false
 	toggle_audio_popover(0)
 
 
 func is_any_modal_open() -> bool:
-	return _inv_modal.visible or _build_modal.visible or _handbook_modal.visible or _merchant_modal.visible or _fleet_modal.visible or _cabin_modal.visible or _event_modal.visible or _story_modal.visible or _save_modal.visible or (_villager_modal != null and _villager_modal.visible) or (_villagers_modal != null and _villagers_modal.visible) or (_auction_modal != null and _auction_modal.visible) or (_restoration_modal != null and _restoration_modal.visible)
+	return _inv_modal.visible or _build_modal.visible or _handbook_modal.visible or _merchant_modal.visible or _fleet_modal.visible or _cabin_modal.visible or _event_modal.visible or _story_modal.visible or _save_modal.visible or (_villager_modal != null and _villager_modal.visible) or (_villagers_modal != null and _villagers_modal.visible) or (_auction_modal != null and _auction_modal.visible) or (_restoration_modal != null and _restoration_modal.visible) or (_daily_modal != null and _daily_modal.visible)
 
 
 func toggle_modal(which: String) -> void:
@@ -2300,6 +2341,77 @@ func toggle_modal(which: String) -> void:
 				refresh_auction_modal()
 			"restoration":
 				refresh_restoration_modal()
+
+
+func _build_daily_modal() -> void:
+	var m: Dictionary = _create_modal_backdrop("清晨 · 海风小记", 620, 0, "item_echo_conch")
+	_daily_modal = m["backdrop"]
+	_daily_title = m["title"]
+	_daily_box = VBoxContainer.new()
+	_daily_box.add_theme_constant_override("separation", 8)
+	m["body"].add_child(_daily_box)
+
+
+func _daily_line(txt: String, col: Color, sz: int = 15, bold: bool = false) -> void:
+	var l: Label = Label.new()
+	l.text = txt
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(540, 0)
+	l.add_theme_font_override("font", font_serif_bold if bold else font_serif_reg)
+	l.add_theme_font_size_override("font_size", sz)
+	l.add_theme_color_override("font_color", col)
+	_daily_box.add_child(l)
+
+
+func open_daily_summary(sm: Dictionary) -> void:
+	if _daily_modal == null or sm.is_empty():
+		return
+	for c in _daily_box.get_children():
+		c.queue_free()
+	var new_year: bool = bool(sm.get("new_year", false))
+	_daily_title.text = ("光阴流转 · 第 %d 年" % int(sm.get("year", 1))) if new_year else "清晨 · 海风小记"
+	_daily_line("%s   ·   强哥 %d 岁" % [String(sm.get("date", "")), int(sm.get("age", 26))], UITheme.INK_SEA, 16, true)
+	if new_year:
+		_daily_line("又是一年潮起潮落。你在码头站了一会儿，发现身边的人都在悄悄变老——", UITheme.INK_DARK, 15)
+		for al in sm.get("aging", []):
+			_daily_line("• " + String(al), UITheme.INK_MUTED, 15)
+		_daily_box.add_child(UITheme.make_ornamental_divider())
+	var gd: int = int(sm.get("gold_delta", 0))
+	var rd: int = int(sm.get("rep_delta", 0))
+	_daily_line("昨日账本：金币 %s%d   ·   声望 %s%d" % ["+" if gd >= 0 else "", gd, "+" if rd >= 0 else "", rd], UITheme.INK_GOOD if gd >= 0 else UITheme.INK_WARN, 15, true)
+	var gained: Array = sm.get("gained", [])
+	if not gained.is_empty():
+		_daily_line("收获：" + "、".join(gained), UITheme.INK_DARK, 14)
+	var hu: Array = sm.get("heart_up", [])
+	var hdn: Array = sm.get("heart_down", [])
+	if not hu.is_empty():
+		_daily_line("♥ 更亲近了：" + "、".join(hu), UITheme.INK_GOOD, 14)
+	if not hdn.is_empty():
+		_daily_line("♡ 有些疏远：" + "、".join(hdn), UITheme.INK_WARN, 14)
+	for po in sm.get("payouts", []):
+		_daily_line("◆ " + String(po), UITheme.INK_GOLD, 15, true)
+	_daily_box.add_child(UITheme.make_ornamental_divider())
+	_daily_line("今日：%s   ·   下次退潮 %s" % [String(sm.get("weather", "")), String(sm.get("low_tide", "--:--"))], UITheme.INK_SEA, 15, true)
+	if not String(sm.get("festival_today", "")).is_empty():
+		_daily_line("★ 今天是「%s」，去码头和乡亲们一起热闹热闹吧！" % String(sm["festival_today"]), UITheme.INK_GOLD, 15, true)
+	elif not String(sm.get("festival_up", "")).is_empty():
+		_daily_line("☆ 「%s」就快到了。" % String(sm["festival_up"]), UITheme.INK_MUTED, 14)
+	if bool(sm.get("has_drama", false)):
+		_daily_line("码头那边好像吵吵嚷嚷的，出什么事了……", UITheme.INK_WARN, 14)
+	var btn_row: HBoxContainer = HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_END
+	var go_btn: Button = _make_button("出门赶海 →", "teal", func() -> void:
+		close_all_modals()
+	, Vector2(150, 36), 15, 12, 4)
+	btn_row.add_child(go_btn)
+	_daily_box.add_child(btn_row)
+	close_all_modals()
+	_daily_modal.visible = true
+	if animate_transitions:
+		_daily_modal.modulate.a = 0.0
+		create_tween().tween_property(_daily_modal, "modulate:a", 1.0, 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	else:
+		_daily_modal.modulate.a = 1.0
 
 
 func _build_restoration_modal() -> void:
@@ -2404,7 +2516,8 @@ func refresh_restoration_modal() -> void:
 		h_nm.add_theme_color_override("font_color", UITheme.INK_GOOD if completed else UITheme.INK_DARK)
 		hdr_row.add_child(h_nm)
 		var h_prog: Label = Label.new()
-		h_prog.text = "✓ 已复兴" if completed else "%d / %d" % [filled_cnt, slots.size()]
+		var hall_open: bool = HarborRestorationSystem.is_hall_open(sim, hid)
+		h_prog.text = "✓ 已复兴" if completed else ("%d / %d" % [filled_cnt, slots.size()] if hall_open else "◇ 未开放")
 		h_prog.add_theme_font_override("font", font_serif_bold)
 		h_prog.add_theme_font_size_override("font_size", 12)
 		h_prog.add_theme_color_override("font_color", UITheme.INK_GOOD if completed else UITheme.INK_GOLD)
@@ -2415,9 +2528,20 @@ func refresh_restoration_modal() -> void:
 		rew_l.text = "永久特权：%s（奖励 +%d 金）" % [String(hdef.get("perk", "")), int(hdef.get("reward_gold", 0))]
 		rew_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rew_l.add_theme_font_override("font", font_serif_reg)
-		rew_l.add_theme_font_size_override("font_size", 11)
+		rew_l.add_theme_font_size_override("font_size", 13)
 		rew_l.add_theme_color_override("font_color", UITheme.INK_SEA if completed else UITheme.INK_MUTED)
 		cv.add_child(rew_l)
+		if not hall_open:
+			var lk_l: Label = Label.new()
+			lk_l.text = "荒草没膝，乡亲们约好 %s 一起动工。" % HarborRestorationSystem.get_hall_open_text(hid)
+			lk_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			lk_l.add_theme_font_override("font", font_serif_reg)
+			lk_l.add_theme_font_size_override("font_size", 13)
+			lk_l.add_theme_color_override("font_color", UITheme.INK_MUTED)
+			cv.add_child(lk_l)
+			card.modulate = Color(1, 1, 1, 0.72)
+			grid.add_child(card)
+			continue
 
 		for si in range(slots.size()):
 			var sl: Dictionary = slots[si]
@@ -2443,7 +2567,7 @@ func refresh_restoration_modal() -> void:
 			sl_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			sl_lbl.text = "%s ×%d  (%d/%d)" % [item_nm, req_qty, req_qty if sl_done else mini(have, req_qty), req_qty]
 			sl_lbl.add_theme_font_override("font", font_serif_bold if can_give else font_serif_reg)
-			sl_lbl.add_theme_font_size_override("font_size", 11)
+			sl_lbl.add_theme_font_size_override("font_size", 13)
 			sl_lbl.add_theme_color_override("font_color", UITheme.INK_GOOD if sl_done else (UITheme.INK_DARK if can_give else UITheme.INK_MUTED))
 			srow.add_child(sl_lbl)
 
@@ -2451,7 +2575,7 @@ func refresh_restoration_modal() -> void:
 				var ok_l: Label = Label.new()
 				ok_l.text = "✓ 已供奉"
 				ok_l.add_theme_font_override("font", font_serif_bold)
-				ok_l.add_theme_font_size_override("font_size", 11)
+				ok_l.add_theme_font_size_override("font_size", 13)
 				ok_l.add_theme_color_override("font_color", UITheme.INK_GOOD)
 				srow.add_child(ok_l)
 			else:
@@ -2459,7 +2583,7 @@ func refresh_restoration_modal() -> void:
 				var si_cap: int = si
 				var gb: Button = _make_button("供奉", "teal" if can_give else "pill", func() -> void:
 					hall_contribute_requested.emit(hid_cap, si_cap)
-				, Vector2(68, 26), 11, 8, 2)
+				, Vector2(68, 28), 13, 8, 2)
 				gb.disabled = not can_give
 				if not can_give:
 					gb.add_theme_stylebox_override("disabled", UITheme.make_flat(Color("#EFECE4"), Color("#D0C8B8"), 1, 10, 8.0, 8.0, 2.0, 2.0))
@@ -2506,7 +2630,7 @@ func _build_auction_modal() -> void:
 	var jin_sub: Label = Label.new()
 	jin_sub.text = "势利表哥 · 压价鱼贩"
 	jin_sub.add_theme_font_override("font", font_serif_reg)
-	jin_sub.add_theme_font_size_override("font_size", 11)
+	jin_sub.add_theme_font_size_override("font_size", 13)
 	jin_sub.add_theme_color_override("font_color", UITheme.INK_MUTED)
 	jin_meta.add_child(jin_sub)
 	jin_hdr.add_child(jin_meta)
@@ -2549,7 +2673,7 @@ func _build_auction_modal() -> void:
 	_auc_round_lbl = Label.new()
 	_auc_round_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_auc_round_lbl.add_theme_font_override("font", font_num_bold)
-	_auc_round_lbl.add_theme_font_size_override("font_size", 11)
+	_auc_round_lbl.add_theme_font_size_override("font_size", 13)
 	_auc_round_lbl.add_theme_color_override("font_color", UITheme.INK_SEA)
 	mid_v.add_child(_auc_round_lbl)
 	mid_card.add_child(mid_v)
@@ -2581,7 +2705,7 @@ func _build_auction_modal() -> void:
 	var hw_sub: Label = Label.new()
 	hw_sub.text = "海味楼掌柜 · 高价识货"
 	hw_sub.add_theme_font_override("font", font_serif_reg)
-	hw_sub.add_theme_font_size_override("font_size", 11)
+	hw_sub.add_theme_font_size_override("font_size", 13)
 	hw_sub.add_theme_color_override("font_color", UITheme.INK_MUTED)
 	hw_meta.add_child(hw_sub)
 	hw_hdr.add_child(hw_meta)
@@ -2674,7 +2798,7 @@ func refresh_auction_modal() -> void:
 		var bl: Label = Label.new()
 		bl.text = "· " + String(line)
 		bl.add_theme_font_override("font", font_serif_reg)
-		bl.add_theme_font_size_override("font_size", 11)
+		bl.add_theme_font_size_override("font_size", 13)
 		bl.add_theme_color_override("font_color", UITheme.INK_SEA)
 		_auc_barrage_box.add_child(bl)
 
@@ -2717,7 +2841,7 @@ func _add_cost_chip(parent: HBoxContainer, tex: Texture2D, txt: String, ok: bool
 	var l: Label = Label.new()
 	l.text = txt
 	l.add_theme_font_override("font", font_num_bold)
-	l.add_theme_font_size_override("font_size", 11)
+	l.add_theme_font_size_override("font_size", 12)
 	l.add_theme_color_override("font_color", UITheme.INK_GOOD if ok else UITheme.INK_WARN)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(l)
@@ -2806,7 +2930,7 @@ func refresh_inventory() -> void:
 		nl.text = ("%s ×%d" % [nm_str.left(4), cnt]) if cnt > 1 else nm_str
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nl.add_theme_font_override("font", font_serif_bold)
-		nl.add_theme_font_size_override("font_size", 10)
+		nl.add_theme_font_size_override("font_size", 12)
 		nl.add_theme_color_override("font_color", UITheme.INK_DARK)
 		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(nl)
@@ -2816,6 +2940,8 @@ func refresh_inventory() -> void:
 	for c in _recipe_grid.get_children():
 		c.queue_free()
 	for r in ItemDatabase.RECIPES:
+		if sim.cozy_mode and bool(r.get("survival_only", false)):
+			continue
 		var out_def: Dictionary = ItemDatabase.get_item(String(r["out"]))
 		var owned: bool = bool(out_def.get("equip", false)) and sim.has_equip(String(r["out"]))
 		var req: Dictionary = sim.resolve_reqs(r["exact"], r["tags"])
@@ -2866,7 +2992,7 @@ func refresh_inventory() -> void:
 			var own_l: Label = Label.new()
 			own_l.text = "✓ 已拥有"
 			own_l.add_theme_font_override("font", font_serif_bold)
-			own_l.add_theme_font_size_override("font_size", 10)
+			own_l.add_theme_font_size_override("font_size", 12)
 			own_l.add_theme_color_override("font_color", UITheme.INK_GOOD)
 			own_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			title_row.add_child(own_l)
@@ -2875,7 +3001,7 @@ func refresh_inventory() -> void:
 		var eff_l: Label = Label.new()
 		eff_l.text = String(r.get("effect", r.get("desc", "")))
 		eff_l.add_theme_font_override("font", font_serif_reg)
-		eff_l.add_theme_font_size_override("font_size", 10)
+		eff_l.add_theme_font_size_override("font_size", 13)
 		eff_l.add_theme_color_override("font_color", UITheme.INK_MUTED)
 		eff_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		info_v.add_child(eff_l)
@@ -2888,7 +3014,9 @@ func refresh_inventory() -> void:
 			var need: int = int(pair[1])
 			_add_cost_chip(chips_h, SpriteLibrary.get_item_tex(pair[0]), "%d/%d" % [have, need], have >= need)
 		for treq in r["tags"]:
-			_add_cost_chip(chips_h, _tag_icon_tex(treq[0]), "%s×%d" % [treq[2], int(treq[1])], req["ok"])
+			var t_have: int = sim.count_tag(String(treq[0]))
+			var t_need: int = int(treq[1])
+			_add_cost_chip(chips_h, _tag_icon_tex(treq[0]), "%s %d/%d" % [treq[2], t_have, t_need], t_have >= t_need)
 		if r.get("need_fire", false):
 			_add_cost_chip(chips_h, SpriteLibrary.get_tex("campfire"), "火", sim.near_lit_fire())
 		elif r.get("need_rack", false):
@@ -2966,7 +3094,7 @@ func refresh_build_menu() -> void:
 		dl.text = String(d.get("desc", ""))
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		dl.add_theme_font_override("font", font_serif_reg)
-		dl.add_theme_font_size_override("font_size", 11)
+		dl.add_theme_font_size_override("font_size", 13)
 		dl.add_theme_color_override("font_color", UITheme.INK_MUTED)
 		dl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		iv.add_child(dl)
@@ -2981,7 +3109,9 @@ func refresh_build_menu() -> void:
 			var need: int = int(pair[1])
 			_add_cost_chip(chips_h, SpriteLibrary.get_item_tex(pair[0]), "%d/%d" % [have, need], have >= need)
 		for treq in d["tags"]:
-			_add_cost_chip(chips_h, _tag_icon_tex(treq[0]), "%s×%d" % [treq[2], int(treq[1])], req["ok"])
+			var t_have_b: int = sim.count_tag(String(treq[0]))
+			var t_need_b: int = int(treq[1])
+			_add_cost_chip(chips_h, _tag_icon_tex(treq[0]), "%s %d/%d" % [treq[2], t_have_b, t_need_b], t_have_b >= t_need_b)
 		iv.add_child(chips_h)
 
 		_build_grid.add_child(btn)
@@ -3046,7 +3176,7 @@ func _populate_sea_chart_cards(container: VBoxContainer) -> void:
 		var bl: Label = Label.new()
 		bl.text = "✓ 已开拓" if unlocked else "◇ 迷雾封锁"
 		bl.add_theme_font_override("font", font_serif_bold)
-		bl.add_theme_font_size_override("font_size", 10)
+		bl.add_theme_font_size_override("font_size", 13)
 		bl.add_theme_color_override("font_color", UITheme.INK_GOOD if unlocked else UITheme.INK_GOLD)
 		badge.add_child(bl)
 		title_r.add_child(badge)
@@ -3060,7 +3190,7 @@ func _populate_sea_chart_cards(container: VBoxContainer) -> void:
 				var nbl: Label = Label.new()
 				nbl.text = "%s · %s %d♥" % [String(vd_c["name"]), String(vd_c["title"]), sim.get_villager_heart_count(nid_c)]
 				nbl.add_theme_font_override("font", font_serif_bold)
-				nbl.add_theme_font_size_override("font_size", 10)
+				nbl.add_theme_font_size_override("font_size", 13)
 				nbl.add_theme_color_override("font_color", Color("#7A5314"))
 				n_badge.add_child(nbl)
 				title_r.add_child(n_badge)
@@ -3070,7 +3200,7 @@ func _populate_sea_chart_cards(container: VBoxContainer) -> void:
 		dl.text = String(sec.get("desc", ""))
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		dl.add_theme_font_override("font", font_serif_reg)
-		dl.add_theme_font_size_override("font_size", 11)
+		dl.add_theme_font_size_override("font_size", 13)
 		dl.add_theme_color_override("font_color", UITheme.INK_BODY)
 		lv.add_child(dl)
 
@@ -3079,7 +3209,7 @@ func _populate_sea_chart_cards(container: VBoxContainer) -> void:
 		var sp_lbl: Label = Label.new()
 		sp_lbl.text = "特产："
 		sp_lbl.add_theme_font_override("font", font_serif_reg)
-		sp_lbl.add_theme_font_size_override("font_size", 11)
+		sp_lbl.add_theme_font_size_override("font_size", 13)
 		sp_lbl.add_theme_color_override("font_color", UITheme.INK_MUTED)
 		sp_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		sp_row.add_child(sp_lbl)
@@ -3100,7 +3230,7 @@ func _populate_sea_chart_cards(container: VBoxContainer) -> void:
 			sn.text = String(ItemDatabase.get_item(String(sp_id)).get("name", sp_id))
 			sn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			sn.add_theme_font_override("font", font_serif_reg)
-			sn.add_theme_font_size_override("font_size", 10)
+			sn.add_theme_font_size_override("font_size", 12)
 			sn.add_theme_color_override("font_color", UITheme.INK_BODY)
 			sp_row.add_child(sn)
 		lv.add_child(sp_row)
@@ -3213,7 +3343,7 @@ func refresh_merchant() -> void:
 			var as_l: Label = Label.new()
 			as_l.text = "三轮亮货竞价打脸大金链 · 最高可拍出 2.25× 市价 + 渔港声望！"
 			as_l.add_theme_font_override("font", font_serif_reg)
-			as_l.add_theme_font_size_override("font_size", 11)
+			as_l.add_theme_font_size_override("font_size", 12)
 			as_l.add_theme_color_override("font_color", UITheme.INK_BODY)
 			av.add_child(as_l)
 			auc_h.add_child(av)
@@ -3281,7 +3411,7 @@ func refresh_merchant() -> void:
 					(" + %s×%d" % [bi_name, int(ord.get("bonus_qty", 0))]) if not bi_name.is_empty() else ""
 				]
 				os_l.add_theme_font_override("font", font_serif_reg)
-				os_l.add_theme_font_size_override("font_size", 11)
+				os_l.add_theme_font_size_override("font_size", 12)
 				os_l.add_theme_color_override("font_color", Color("#1F6246") if can_del else UITheme.INK_MUTED)
 				ov.add_child(os_l)
 				oh.add_child(ov)
@@ -3306,7 +3436,7 @@ func refresh_merchant() -> void:
 					plbl.text = "进度 %d/%d" % [prog_v, need_v]
 					plbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 					plbl.add_theme_font_override("font", font_num_bold)
-					plbl.add_theme_font_size_override("font_size", 11)
+					plbl.add_theme_font_size_override("font_size", 13)
 					plbl.add_theme_color_override("font_color", UITheme.INK_MUTED)
 					oh.add_child(plbl)
 
@@ -3358,7 +3488,7 @@ func refresh_merchant() -> void:
 				var hpl: Label = Label.new()
 				hpl.text = "今日热销 ×1.5"
 				hpl.add_theme_font_override("font", font_serif_bold)
-				hpl.add_theme_font_size_override("font_size", 10)
+				hpl.add_theme_font_size_override("font_size", 12)
 				hpl.add_theme_color_override("font_color", Color("#7A5314"))
 				hp_pill.add_child(hpl)
 				name_r.add_child(hp_pill)
@@ -3366,7 +3496,7 @@ func refresh_merchant() -> void:
 			var sub_l: Label = Label.new()
 			sub_l.text = "单价 %d 金/份   ·   全部可卖 %d 金" % [price, price * cnt]
 			sub_l.add_theme_font_override("font", font_num_bold)
-			sub_l.add_theme_font_size_override("font_size", 11)
+			sub_l.add_theme_font_size_override("font_size", 13)
 			sub_l.add_theme_color_override("font_color", UITheme.INK_MUTED)
 			mid_v.add_child(sub_l)
 			rh.add_child(mid_v)
@@ -3410,13 +3540,7 @@ func refresh_merchant() -> void:
 			var owned: bool = (kind == "equip" and sim.has_equip(String(offer["item"]))) or (kind == "boat" and sim.boat_tier >= int(offer["tier"]))
 			var lock_txt: String = ""
 			if kind == "boat" and not owned:
-				var bt_o: int = int(offer["tier"])
-				if bt_o > sim.boat_tier + 1:
-					lock_txt = "需先升 Lv.%d" % (bt_o - 1)
-				elif not String(offer.get("req_hall", "")).is_empty() and not HarborRestorationSystem.is_hall_complete(sim, String(offer["req_hall"])):
-					lock_txt = "需复兴龙骨船坞"
-				elif int(offer.get("req_halls_count", 0)) > 0 and HarborRestorationSystem.get_completed_count(sim) < int(offer["req_halls_count"]):
-					lock_txt = "需复兴 %d 座殿堂" % int(offer["req_halls_count"])
+				lock_txt = sim.get_boat_lock_reason(int(offer["tier"]))
 			var boat_locked: bool = not lock_txt.is_empty()
 			var card: PanelContainer = PanelContainer.new()
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3449,7 +3573,7 @@ func refresh_merchant() -> void:
 			dl.text = String(offer.get("desc", ""))
 			dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			dl.add_theme_font_override("font", font_serif_reg)
-			dl.add_theme_font_size_override("font_size", 11)
+			dl.add_theme_font_size_override("font_size", 13)
 			dl.add_theme_color_override("font_color", UITheme.INK_MUTED)
 			iv.add_child(dl)
 
@@ -3462,7 +3586,7 @@ func refresh_merchant() -> void:
 				ob.add_theme_color_override("font_disabled_color", UITheme.INK_GOOD)
 				btn_row.add_child(ob)
 			elif boat_locked:
-				var nb: Button = _make_button(lock_txt, "wood", func() -> void: pass, Vector2(124, 30), 11, 10, 3)
+				var nb: Button = _make_button(lock_txt, "wood", func() -> void: pass, Vector2(160, 30), 12, 10, 3)
 				nb.disabled = true
 				nb.add_theme_stylebox_override("disabled", UITheme.make_flat(Color("#F0EBE0"), Color("#CFC3AE"), 1, 10, 10.0, 10.0, 4.0, 4.0))
 				nb.add_theme_color_override("font_disabled_color", UITheme.INK_MUTED)
@@ -3525,7 +3649,7 @@ func refresh_fleet() -> void:
 	var tsub: Label = Label.new()
 	tsub.text = "每日清晨由船员、海鲜小铺、海港货栈与已收复外岛自动产出，可在此一键领取。"
 	tsub.add_theme_font_override("font", font_serif_reg)
-	tsub.add_theme_font_size_override("font_size", 11)
+	tsub.add_theme_font_size_override("font_size", 13)
 	tsub.add_theme_color_override("font_color", UITheme.INK_MUTED)
 	tv.add_child(tsub)
 	th.add_child(tv)
@@ -3592,7 +3716,7 @@ func refresh_fleet() -> void:
 			dl.text = String(c.get("desc", ""))
 			dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			dl.add_theme_font_override("font", font_serif_reg)
-			dl.add_theme_font_size_override("font_size", 11)
+			dl.add_theme_font_size_override("font_size", 13)
 			dl.add_theme_color_override("font_color", UITheme.INK_MUTED)
 			iv.add_child(dl)
 
@@ -3636,7 +3760,7 @@ func refresh_fleet() -> void:
 			var asub: Label = Label.new()
 			asub.text = "预计带回：+%d 金及珍稀海产/建材（已累计完成 %d 次远洋派遣）" % [int(sim.active_expedition.get("reward_gold", 0)), sim.completed_expeditions]
 			asub.add_theme_font_override("font", font_serif_reg)
-			asub.add_theme_font_size_override("font_size", 11)
+			asub.add_theme_font_size_override("font_size", 13)
 			asub.add_theme_color_override("font_color", UITheme.INK_BODY)
 			av.add_child(asub)
 			ah.add_child(av)
@@ -3687,7 +3811,7 @@ func refresh_fleet() -> void:
 			edl.text = "%s   回报：%s" % [String(ed["desc"]), " · ".join(rew_parts)]
 			edl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			edl.add_theme_font_override("font", font_serif_reg)
-			edl.add_theme_font_size_override("font_size", 11)
+			edl.add_theme_font_size_override("font_size", 13)
 			edl.add_theme_color_override("font_color", UITheme.INK_BODY)
 			ev.add_child(edl)
 			eh.add_child(ev)
@@ -3740,7 +3864,7 @@ func refresh_fleet() -> void:
 		odl.text = String(op["desc"])
 		odl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		odl.add_theme_font_override("font", font_serif_reg)
-		odl.add_theme_font_size_override("font_size", 11)
+		odl.add_theme_font_size_override("font_size", 13)
 		odl.add_theme_color_override("font_color", UITheme.INK_BODY)
 		ov.add_child(odl)
 		oh.add_child(ov)
@@ -3848,7 +3972,7 @@ func refresh_handbook() -> void:
 				meta.text = "%s · 未发现" % stars
 			meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			meta.add_theme_font_override("font", font_num_bold)
-			meta.add_theme_font_size_override("font_size", 11)
+			meta.add_theme_font_size_override("font_size", 13)
 			var meta_col: Color = Color("#9B6B16") if (caught and rec_w > 0.0) else (Color("#A8731A") if rarity >= 3 else (UITheme.INK_GOOD if caught else UITheme.INK_MUTED))
 			meta.add_theme_color_override("font_color", meta_col)
 			vb.add_child(meta)
@@ -3858,7 +3982,7 @@ func refresh_handbook() -> void:
 			tip_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			tip_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			tip_l.add_theme_font_override("font", font_serif_reg)
-			tip_l.add_theme_font_size_override("font_size", 10)
+			tip_l.add_theme_font_size_override("font_size", 13)
 			tip_l.add_theme_color_override("font_color", UITheme.INK_MUTED)
 			vb.add_child(tip_l)
 			c_grid.add_child(card)
@@ -4019,12 +4143,12 @@ func _populate_decade_album_tab(box: VBoxContainer) -> void:
 	th.add_theme_constant_override("separation", 10)
 	var tl: Label = Label.new()
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tl.text = "《强哥十年人生相册》 · 留影 %d / %d   ·   海岛伴侣：%s" % [sim.album_entries.size(), StoryManager.ALBUM_MILESTONES.size(), sp_name]
+	tl.text = "《强哥十年人生相册》 · %d岁 · 留影 %d / %d   ·   海岛伴侣：%s" % [sim.get_qiang_age(), sim.album_entries.size(), StoryManager.ALBUM_MILESTONES.size(), sp_name]
 	tl.add_theme_font_override("font", font_serif_bold)
 	tl.add_theme_font_size_override("font_size", 14)
 	tl.add_theme_color_override("font_color", UITheme.INK_DARK)
 	th.add_child(tl)
-	var drama_btn: Button = _make_button("★ 赶海短剧剧场 (%d/12)" % sim.drama_seen.size(), "amber", func() -> void:
+	var drama_btn: Button = _make_button("★ 重温赶海短剧 (%d/12)" % sim.drama_seen.size(), "amber", func() -> void:
 		close_all_modals()
 		drama_trigger_requested.emit("")
 	, Vector2(178, 32), 11, 10, 4)
@@ -4032,8 +4156,10 @@ func _populate_decade_album_tab(box: VBoxContainer) -> void:
 	tv.add_child(th)
 
 	var vl: Label = Label.new()
-	vl.text = "守义初心 %d   ·   商海魄力 %d   ·   烟火温情 %d   |   当前预测终章：%s" % [
-		int(lv.get("righteous", 0)), int(lv.get("tycoon", 0)), int(lv.get("warmth", 0)), pred_name
+	var show_pred: bool = CalendarFestivalSystem.get_year(sim.day) >= 4 or HarborRestorationSystem.get_completed_count(sim) >= 6
+	var end_hint: String = ("终章倾向：%s" % pred_name) if show_pred else "终章尚未揭晓 · 岁月仍在书写中"
+	vl.text = "守义初心 %d   ·   商海魄力 %d   ·   烟火温情 %d   |   %s" % [
+		int(lv.get("righteous", 0)), int(lv.get("tycoon", 0)), int(lv.get("warmth", 0)), end_hint
 	]
 	vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vl.add_theme_font_override("font", font_serif_reg)
@@ -4078,7 +4204,7 @@ func _populate_decade_album_tab(box: VBoxContainer) -> void:
 		cc.text = String(m["caption"]) if got else "完成对应海岛人生里程碑后洗印收录"
 		cc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cc.add_theme_font_override("font", font_serif_reg)
-		cc.add_theme_font_size_override("font_size", 11)
+		cc.add_theme_font_size_override("font_size", 12)
 		cc.add_theme_color_override("font_color", UITheme.INK_BODY if got else UITheme.INK_MUTED)
 		cv.add_child(cc)
 		ch.add_child(cv)
@@ -4212,13 +4338,28 @@ func refresh_story_modal() -> void:
 		var ch: Dictionary = choices[i]
 		var idx: int = i
 		var variant: String = "choice_teal" if i == 0 else "choice_amber"
+		var reply_txt: String = String(ch.get("reply", ""))
 		var btn: Button = _make_button("●  %s" % String(ch.get("label", "继续倾听")), variant, func() -> void:
 			if is_drama:
 				drama_choice_selected.emit(idx)
 			else:
 				story_choice_selected.emit(idx)
-			close_all_modals()
-		, Vector2(0, 40), 13, 18, 6)
+			if not reply_txt.is_empty():
+				_story_body_lbl.text = reply_txt
+				for old_b in _story_choices_box.get_children():
+					old_b.queue_free()
+				if is_drama and not sim.toast_message.is_empty():
+					var dl: Label = Label.new()
+					dl.text = sim.toast_message
+					dl.add_theme_font_override("font", font_serif_reg)
+					dl.add_theme_font_size_override("font_size", 13)
+					dl.add_theme_color_override("font_color", UITheme.INK_WARN if sim.toast_warn else UITheme.INK_SEA)
+					_story_choices_box.add_child(dl)
+				var ok_b: Button = _make_button("收起 →", "teal", func() -> void: close_all_modals(), Vector2(140, 38), 14, 16, 6)
+				_story_choices_box.add_child(ok_b)
+			else:
+				close_all_modals()
+		, Vector2(0, 42), 14, 18, 6)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_story_choices_box.add_child(btn)

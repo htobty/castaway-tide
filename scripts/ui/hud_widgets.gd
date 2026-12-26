@@ -74,129 +74,145 @@ class VitalsBadgesWidget:
 		var f_num: Font = _get_num()
 		var v: Dictionary = sim.vitals
 
-		# Row 1: Single airy frosted-ivory capsule holding 5 slender watercolor ring gauges
-		var cap_r: Rect2 = Rect2(Vector2(0.0, 0.0), Vector2(336.0, 48.0))
-		HudWidgets._draw_soft_pill_shadow(self, cap_r, 24.0, 3.0, 0.14)
-		HudWidgets._draw_pill(self, cap_r, 24.0, Color(0.980, 0.960, 0.920, 0.93), Color("#D4C5AA"), 1.1)
-
-		var specs: Array = [
-			[float(v.get("hp", 100.0)), Color("#CF6D5A"), "heart"],
-			[float(v.get("hyd", 100.0)), Color("#5A9EC2"), "drop"],
-			[float(v.get("hun", 100.0)), Color("#D99346"), "meat"],
-			[float(v.get("nut", 100.0)), Color("#639A6C"), "leaf"],
-			[float(v.get("san", 100.0)), Color("#8B7BB8"), "moon"],
-		]
-		var r_gauge: float = 13.5
-		var spacing: float = 64.0
+		# Row 1: v5.1 Cozy mode simplifies harsh 5-stat survival bar into clean Stamina + Mood + Age;
+		# Survival challenge mode retains all 5 survival ring gauges.
 		var cy: float = 24.0
-		for i in range(specs.size()):
-			var sp: Array = specs[i]
-			var cx: float = 24.0 + float(i) * spacing
-			var center: Vector2 = Vector2(cx, cy)
-			var val: float = clampf(float(sp[0]), 0.0, 100.0)
-			var pct: float = val / 100.0
-			var fill_col: Color = sp[1]
-			var low: bool = (not sim.cozy_mode) and (val < 28.0)
-			var pulse: float = (0.5 + 0.5 * sin(anim_time * 7.0)) if low else 0.0
-			var arc_col: Color = fill_col.lerp(Color("#D44B3E"), pulse * 0.6)
+		var r_gauge: float = 13.5
+		if sim.cozy_mode:
+			var age_txt: String = "强哥 %d岁" % sim.get_qiang_age()
+			var age_w: float = f_serif.get_string_size(age_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+			var cap_w: float = 178.0 + age_w + 20.0
+			var cap_r: Rect2 = Rect2(Vector2(0.0, 0.0), Vector2(cap_w, 48.0))
+			HudWidgets._draw_soft_pill_shadow(self, cap_r, 24.0, 3.0, 0.14)
+			HudWidgets._draw_pill(self, cap_r, 24.0, Color(0.980, 0.960, 0.920, 0.93), Color("#D4C5AA"), 1.1)
+			var cozy_specs: Array = [
+				[sim.get_cozy_stamina(), Color("#4F9366"), "leaf", "体"],
+				[float(v.get("san", 100.0)), Color("#8B7BB8"), "moon", "心"],
+			]
+			for i in range(cozy_specs.size()):
+				var sp: Array = cozy_specs[i]
+				var cx: float = 24.0 + float(i) * 82.0
+				var center: Vector2 = Vector2(cx, cy)
+				var val: float = clampf(float(sp[0]), 0.0, 100.0)
+				var pct: float = val / 100.0
+				var arc_col: Color = sp[1]
+				draw_arc(center, r_gauge, 0.0, TAU, 28, Color("#E4DAC6"), 3.0, true)
+				if pct > 0.01:
+					draw_arc(center, r_gauge, -PI * 0.5, -PI * 0.5 + TAU * pct, maxi(6, int(ceil(pct * 28.0))), arc_col, 3.0, true)
+				_draw_vital_icon(sp[2], center, arc_col, 0.66)
+				draw_string(f_num, Vector2(cx + 18.0, cy + 4.5), str(int(round(val))), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#3A3026"))
+			draw_line(Vector2(174.0, 12.0), Vector2(174.0, 36.0), Color(0.76, 0.69, 0.58, 0.55), 1.0, true)
+			draw_string(f_serif, Vector2(184.0, cy + 5.0), age_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#4A3F34"))
+		else:
+			var cap_r: Rect2 = Rect2(Vector2(0.0, 0.0), Vector2(336.0, 48.0))
+			HudWidgets._draw_soft_pill_shadow(self, cap_r, 24.0, 3.0, 0.14)
+			HudWidgets._draw_pill(self, cap_r, 24.0, Color(0.980, 0.960, 0.920, 0.93), Color("#D4C5AA"), 1.1)
+			var specs: Array = [
+				[float(v.get("hp", 100.0)), Color("#CF6D5A"), "heart"],
+				[float(v.get("hyd", 100.0)), Color("#5A9EC2"), "drop"],
+				[float(v.get("hun", 100.0)), Color("#D99346"), "meat"],
+				[float(v.get("nut", 100.0)), Color("#639A6C"), "leaf"],
+				[float(v.get("san", 100.0)), Color("#8B7BB8"), "moon"],
+			]
+			var spacing: float = 64.0
+			for i in range(specs.size()):
+				var sp: Array = specs[i]
+				var cx: float = 24.0 + float(i) * spacing
+				var center: Vector2 = Vector2(cx, cy)
+				var val: float = clampf(float(sp[0]), 0.0, 100.0)
+				var pct: float = val / 100.0
+				var fill_col: Color = sp[1]
+				var low: bool = val < 28.0
+				var pulse: float = (0.5 + 0.5 * sin(anim_time * 7.0)) if low else 0.0
+				var arc_col: Color = fill_col.lerp(Color("#D44B3E"), pulse * 0.6)
+				draw_arc(center, r_gauge, 0.0, TAU, 28, Color("#E4DAC6"), 3.0, true)
+				if pct > 0.01:
+					draw_arc(center, r_gauge, -PI * 0.5, -PI * 0.5 + TAU * pct, maxi(6, int(ceil(pct * 28.0))), arc_col, 3.0, true)
+				_draw_vital_icon(sp[2], center, arc_col, 0.66)
+				draw_string(f_num, Vector2(cx + 18.0, cy + 4.5), str(int(round(val))), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#3A3026"))
 
-			draw_arc(center, r_gauge, 0.0, TAU, 28, Color("#E4DAC6"), 3.0, true)
-			if pct > 0.01:
-				draw_arc(center, r_gauge, -PI * 0.5, -PI * 0.5 + TAU * pct, maxi(6, int(ceil(pct * 28.0))), arc_col, 3.0, true)
-
-			_draw_vital_icon(sp[2], center, arc_col, 0.66)
-
-			var num_s: String = str(int(round(val)))
-			draw_string(f_num, Vector2(cx + 18.0, cy + 4.0), num_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#3A3026"))
-
-		# Row 2: Combined condition ivory micro-pill + compact circular buff chips
+		# Row 2: Gold + Rep + Compact status chips (hide survival temp/wet clutter in cozy mode)
 		var bx: float = 2.0
 		var by: float = 56.0
-		var temp_v: float = float(v.get("temp", 36.8))
-		var wet_v: float = float(v.get("wet", 0.0))
-		var wound_v: float = float(v.get("wound", 0.0))
-
-		var cond_parts: Array = ["%.1f°" % temp_v]
-		if wet_v > 5.0:
-			cond_parts.append("潮 %d%%" % int(round(wet_v)))
-		if wound_v > 1.0:
-			cond_parts.append("伤 %d" % int(round(wound_v)))
-		if sim.cozy_mode:
-			cond_parts.append("★ 悠闲")
-		var cond_txt: String = "  ·  ".join(cond_parts)
-		var c_font: Font = f_serif if (sim.cozy_mode or wet_v > 5.0 or wound_v > 1.0) else f_num
-		var tw_c: float = c_font.get_string_size(cond_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		var cw: float = tw_c + 20.0
-		var cr: Rect2 = Rect2(Vector2(bx, by), Vector2(cw, 24.0))
-		HudWidgets._draw_soft_pill_shadow(self, cr, 12.0, 2.0, 0.11)
-		var c_bg: Color = Color(0.980, 0.960, 0.920, 0.92)
-		var c_rim: Color = Color("#D4C5AA")
-		var c_ink: Color = Color("#8A6522") if sim.cozy_mode else Color("#4A3F34")
-		if wound_v > 1.0:
-			c_bg = Color(0.99, 0.92, 0.90, 0.94)
-			c_rim = Color("#D59A8E")
-			c_ink = Color("#A33A29")
-		HudWidgets._draw_pill(self, cr, 12.0, c_bg, c_rim, 1.0)
-		draw_string(c_font, Vector2(bx + 10.0, by + 16.0), cond_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, c_ink)
-		bx += cw + 8.0
+		if not sim.cozy_mode:
+			var temp_v: float = float(v.get("temp", 36.8))
+			var wet_v: float = float(v.get("wet", 0.0))
+			var wound_v: float = float(v.get("wound", 0.0))
+			var cond_parts: Array = ["%.1f°" % temp_v]
+			if wet_v > 5.0:
+				cond_parts.append("潮 %d%%" % int(round(wet_v)))
+			if wound_v > 1.0:
+				cond_parts.append("伤 %d" % int(round(wound_v)))
+			var cond_txt: String = "  ·  ".join(cond_parts)
+			var c_font: Font = f_serif if (wet_v > 5.0 or wound_v > 1.0) else f_num
+			var tw_c: float = c_font.get_string_size(cond_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var cw: float = tw_c + 20.0
+			var cr: Rect2 = Rect2(Vector2(bx, by), Vector2(cw, 25.0))
+			HudWidgets._draw_soft_pill_shadow(self, cr, 12.0, 2.0, 0.11)
+			var c_bg: Color = Color(0.99, 0.92, 0.90, 0.94) if wound_v > 1.0 else Color(0.980, 0.960, 0.920, 0.92)
+			var c_rim: Color = Color("#D59A8E") if wound_v > 1.0 else Color("#D4C5AA")
+			var c_ink: Color = Color("#A33A29") if wound_v > 1.0 else Color("#4A3F34")
+			HudWidgets._draw_pill(self, cr, 12.0, c_bg, c_rim, 1.0)
+			draw_string(c_font, Vector2(bx + 10.0, by + 17.0), cond_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c_ink)
+			bx += cw + 8.0
 
 		# Compact frosted-ivory Gold Coin pill
 		var g_txt: String = "%d 金" % sim.gold
-		var gw_t: float = f_num.get_string_size(g_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		var gw_t: float = f_num.get_string_size(g_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		var gr: Rect2 = Rect2(Vector2(bx, by), Vector2(gw_t + 30.0, 24.0))
 		HudWidgets._draw_soft_pill_shadow(self, gr, 12.0, 2.0, 0.11)
 		HudWidgets._draw_pill(self, gr, 12.0, Color(0.992, 0.968, 0.900, 0.95), Color("#D8B464"), 1.1)
 		draw_circle(Vector2(bx + 12.0, by + 12.0), 5.6, Color("#E3A838"))
 		draw_arc(Vector2(bx + 12.0, by + 12.0), 5.6, 0.0, TAU, 16, Color("#A8731A"), 1.1, true)
 		draw_circle(Vector2(bx + 10.5, by + 10.5), 1.6, Color("#FFF3BD"))
-		draw_string(f_num, Vector2(bx + 21.0, by + 16.0), g_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#7A5314"))
+		draw_string(f_num, Vector2(bx + 21.0, by + 16.0), g_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#7A5314"))
 		bx += gr.size.x + 7.0
 
 		if sim.forage_streak >= 2:
 			var st_txt: String = "连击 ×%d" % sim.forage_streak
-			var stw: float = f_serif.get_string_size(st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var stw: float = f_serif.get_string_size(st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			var str_r: Rect2 = Rect2(Vector2(bx, by), Vector2(stw + 16.0, 24.0))
 			HudWidgets._draw_soft_pill_shadow(self, str_r, 12.0, 2.0, 0.11)
 			HudWidgets._draw_pill(self, str_r, 12.0, Color("#F9E7B6"), Color("#D6994B"), 1.1)
-			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7A5314"))
+			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#7A5314"))
 			bx += str_r.size.x + 6.0
 
 		if sim.harbor_tribute_gold > 0:
 			var t_txt: String = "+%d待领" % sim.harbor_tribute_gold
-			var tw_t: float = f_serif.get_string_size(t_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var tw_t: float = f_serif.get_string_size(t_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			var tr_r: Rect2 = Rect2(Vector2(bx, by), Vector2(tw_t + 16.0, 24.0))
 			HudWidgets._draw_soft_pill_shadow(self, tr_r, 12.0, 2.0, 0.11)
 			HudWidgets._draw_pill(self, tr_r, 12.0, Color(0.985, 0.925, 0.780, 0.96), Color("#D4953E"), 1.1)
-			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), t_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7A4910"))
+			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), t_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#7A4910"))
 			bx += tr_r.size.x + 6.0
 
 		if sim.crew_members.size() > 0 or sim.outposts.size() > 0:
 			var p_txt: String = "战力 %d" % sim.get_fleet_power()
-			var pw_t: float = f_serif.get_string_size(p_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var pw_t: float = f_serif.get_string_size(p_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			var pr_r: Rect2 = Rect2(Vector2(bx, by), Vector2(pw_t + 16.0, 24.0))
 			HudWidgets._draw_soft_pill_shadow(self, pr_r, 12.0, 2.0, 0.11)
 			HudWidgets._draw_pill(self, pr_r, 12.0, Color(0.900, 0.955, 0.948, 0.95), Color("#6EA5A4"), 1.1)
-			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), p_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#245E61"))
+			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), p_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#245E61"))
 			bx += pr_r.size.x + 6.0
 
 		if sim.reputation > 0:
 			var r_txt: String = "声望 %d" % sim.reputation
-			var rw_t: float = f_serif.get_string_size(r_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var rw_t: float = f_serif.get_string_size(r_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			var rr_r: Rect2 = Rect2(Vector2(bx, by), Vector2(rw_t + 16.0, 24.0))
 			HudWidgets._draw_soft_pill_shadow(self, rr_r, 12.0, 2.0, 0.11)
 			HudWidgets._draw_pill(self, rr_r, 12.0, Color(0.96, 0.92, 0.84, 0.95), Color("#C28A42"), 1.1)
-			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), r_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7A4C18"))
+			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), r_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#7A4C18"))
 			bx += rr_r.size.x + 6.0
 
 		var spouse_id_v: String = String(sim.romance_state.get("spouse_id", ""))
 		if not spouse_id_v.is_empty():
 			var sp_name: String = String(VillagerDatabase.get_villager(spouse_id_v).get("name", "伴侣"))
 			var sp_txt: String = "♥ %s" % sp_name
-			var spw: float = f_serif.get_string_size(sp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var spw: float = f_serif.get_string_size(sp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			var spr_r: Rect2 = Rect2(Vector2(bx, by), Vector2(spw + 16.0, 24.0))
 			HudWidgets._draw_soft_pill_shadow(self, spr_r, 12.0, 2.0, 0.11)
 			HudWidgets._draw_pill(self, spr_r, 12.0, Color("#FDECEF"), Color("#DC7E88"), 1.1)
-			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), sp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#A33848"))
+			draw_string(f_serif, Vector2(bx + 8.0, by + 16.0), sp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#A33848"))
 			bx += spr_r.size.x + 6.0
 
 		var iy: float = by
@@ -260,14 +276,14 @@ class VitalsBadgesWidget:
 			var bname_s: String = String(ItemDatabase.get_item(String(ord.get("bonus_item", ""))).get("name", ""))
 			var btxt: String = ("+%s×%d" % [bname_s.left(2), int(ord.get("bonus_qty", 0))]) if not bname_s.is_empty() else ""
 			var otxt: String = ("✓ 悬赏可交付！东南商船领 %d金" % int(ord.get("reward_gold", 0))) if ready else ("悬赏 · %s (%d/%d) · 赏%d金%s" % [String(ord.get("title", "")), prog, need, int(ord.get("reward_gold", 0)), btxt])
-			var ow: float = f_serif.get_string_size(otxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 22.0
+			var ow: float = f_serif.get_string_size(otxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 22.0
 			var orect: Rect2 = Rect2(Vector2(2.0, my), Vector2(ow, 24.0))
 			HudWidgets._draw_soft_pill_shadow(self, orect, 11.0, 2.0, 0.12)
 			var obg: Color = Color(0.880, 0.960, 0.918, 0.96) if ready else Color(0.985, 0.965, 0.922, 0.92)
 			var orim: Color = Color("#3D966F") if ready else Color("#D4C09B")
 			var oink: Color = Color("#1F6246") if ready else Color("#5A462B")
 			HudWidgets._draw_pill(self, orect, 11.0, obg, orim, 1.2 if ready else 1.0)
-			draw_string(f_serif, orect.position + Vector2(11, 16), otxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, oink)
+			draw_string(f_serif, orect.position + Vector2(11, 16), otxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, oink)
 
 	func _draw_buff_chip(x: float, y: float, vec_kind: String, tex: Texture2D, accent: Color) -> float:
 		var sz: float = 24.0
@@ -455,21 +471,21 @@ class ClockTideMinimapWidget:
 		var date_s: String = "%d年·%s%d日" % [CalendarFestivalSystem.get_year(sim.day), CalendarFestivalSystem.get_season_short(sim.day), CalendarFestivalSystem.get_day_of_season(sim.day)]
 		draw_string(f_serif, Vector2(30.0, 27.5), date_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, season_badge.darkened(0.22))
 		var c_txt: String = sim.clock_str()
-		var cw: float = f_num.get_string_size(c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		draw_string(f_num, Vector2(134.0 - cw, 27.5), c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#75685A"))
+		var cw: float = f_num.get_string_size(c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		draw_string(f_num, Vector2(134.0 - cw, 27.5), c_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#75685A"))
 
 		draw_line(Vector2(10.0, 39.0), Vector2(134.0, 39.0), Color(0.76, 0.69, 0.58, 0.45), 1.0, true)
 
 		var wave_col: Color = Color("#28646B") if sim.is_sandbar_exposed() else (Color("#B5533E") if sim.tide_phase == "HighTide" else Color("#3E8285"))
 		var arrow_s: String = "↑" if sim.tide_phase in ["Rising", "HighTide"] else "↓"
-		draw_string(f_num, Vector2(10.0, 56.0), "%s %+.1fm" % [arrow_s, sim.tide_height], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, wave_col)
+		draw_string(f_num, Vector2(10.0, 56.0), "%s %+.1fm" % [arrow_s, sim.tide_height], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, wave_col)
 
 		var tag_s: String = "沙洲" if sim.is_sandbar_exposed() else ("高潮" if sim.tide_phase == "HighTide" else "潮汐")
-		var tw_s: float = f_serif.get_string_size(tag_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		var tw_s: float = f_serif.get_string_size(tag_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		var pill_r: Rect2 = Rect2(Vector2(134.0 - (tw_s + 12.0), 44.0), Vector2(tw_s + 12.0, 16.0))
 		var p_fill: Color = Color(0.24, 0.51, 0.52, 0.14) if not (sim.tide_phase == "HighTide") else Color(0.71, 0.33, 0.24, 0.14)
 		HudWidgets._draw_pill(self, pill_r, 8.0, p_fill, Color(0, 0, 0, 0), 0.0)
-		draw_string(f_serif, pill_r.position + Vector2(6.0, 12.0), tag_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, wave_col)
+		draw_string(f_serif, pill_r.position + Vector2(6.0, 12.0), tag_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, wave_col)
 
 		# Minimalist seafoam-mist tide sparkline
 		var wave_r: Rect2 = Rect2(Vector2(10.0, 66.0), Vector2(124.0, 38.0))
@@ -481,7 +497,7 @@ class ClockTideMinimapWidget:
 				Vector2(wave_r.position.x + 12 + sx, sandbar_y),
 				Color("#D4A857"), 1.0
 			)
-		var phase_now: float = (sim.total_hours / 12.0) * TAU + 0.55
+		var phase_now: float = IslandSimulation.get_tide_phase_at(sim.total_hours)
 		var wpts: PackedVector2Array = PackedVector2Array()
 		var fill_pts: PackedVector2Array = PackedVector2Array()
 		fill_pts.append(Vector2(wave_r.position.x + 6.0, wave_r.end.y - 4.0))
@@ -507,13 +523,13 @@ class ClockTideMinimapWidget:
 		if not up_fest.is_empty():
 			var d_u: int = int(up_fest.get("days_until", 0))
 			var f_txt: String = ("★ 今日:%s" % String(up_fest["name"])) if d_u == 0 else ("★ %d日后:%s" % [d_u, String(up_fest["name"])])
-			var ftw: float = f_serif.get_string_size(f_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var ftw: float = f_serif.get_string_size(f_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			var fr_r: Rect2 = Rect2(Vector2(0.0, 120.0), Vector2(maxf(144.0, ftw + 16.0), 21.0))
 			HudWidgets._draw_soft_pill_shadow(self, fr_r, 10.0, 2.0, 0.10)
 			var f_bg: Color = Color("#FBF0CF") if d_u == 0 else Color(0.985, 0.968, 0.925, 0.92)
 			var f_rim: Color = Color("#D4953E") if d_u == 0 else season_badge
 			HudWidgets._draw_pill(self, fr_r, 10.0, f_bg, f_rim, 1.1)
-			draw_string(f_serif, fr_r.position + Vector2(8.0, 14.5), f_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7A4910") if d_u == 0 else UITheme.INK_DARK)
+			draw_string(f_serif, fr_r.position + Vector2(8.0, 14.5), f_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#7A4910") if d_u == 0 else UITheme.INK_DARK)
 
 		# Right: Bright Watercolor Circular Sea-Chart under matte ivory double-hairline bezel
 		draw_circle(COMPASS_CENTER + Vector2(0.0, 4.0), CHART_RADIUS + 4.5, Color(0.12, 0.10, 0.07, 0.16))
@@ -704,9 +720,9 @@ class ClockTideMinimapWidget:
 		draw_arc(COMPASS_CENTER, CHART_RADIUS + 5.0, 0.0, TAU, 56, Color("#C9BBA2"), 1.2, true)
 		draw_arc(COMPASS_CENTER, CHART_RADIUS - 0.3, 0.0, TAU, 56, Color("#D4B46A"), 1.0, true)
 
-		var n_w: float = f_serif.get_string_size("N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		draw_string(f_serif, COMPASS_CENTER + Vector2(-n_w * 0.5, -39.5) + Vector2(0.0, 0.8), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.18, 0.15, 0.12, 0.45))
-		draw_string(f_serif, COMPASS_CENTER + Vector2(-n_w * 0.5, -40.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#FAF6EC"))
+		var n_w: float = f_serif.get_string_size("N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		draw_string(f_serif, COMPASS_CENTER + Vector2(-n_w * 0.5, -39.5) + Vector2(0.0, 0.8), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.18, 0.15, 0.12, 0.45))
+		draw_string(f_serif, COMPASS_CENTER + Vector2(-n_w * 0.5, -40.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#FAF6EC"))
 
 	func _draw_weather_glyph(c: Vector2) -> void:
 		if sim.is_night():

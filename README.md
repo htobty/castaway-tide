@@ -1,13 +1,13 @@
 # 《强哥的一生 · 潮起十年渔港梦》
 
-> **Godot 4.8-stable** · 手绘水彩 2.5D 十年海岛渔民人生 RPG（`gl_compatibility` / WebAssembly HTML5 · **v5.0.0-web 完整版**）
+> **Godot 4.8-stable** · 手绘水彩 2.5D 十年海岛渔民人生 RPG（`gl_compatibility` / WebAssembly HTML5 · **v5.1.0-web 完整版**）
 
 - **在线试玩（GitHub Pages）**：https://htobty.github.io/castaway-tide/
-- **发行下载（Releases）**：https://github.com/htobty/castaway-tide/releases/tag/v5.0.0-web
+- **发行下载（Releases）**：https://github.com/htobty/castaway-tide/releases/tag/v5.1.0-web
 
 ---
 
-## 一、核心玩法与完整内容体量（v5.0.0-web · 24h+ 四年全主线完整版）
+## 一、核心玩法与完整内容体量（v5.1.0-web · 24h+ 四年全主线完整版）
 
 - **赶海短剧「人工盘大坑」+ 码头三轮竞价打脸**：海岸线分布 **5 处三阶潮汐大坑**（泥滩 / 礁石 / 沉船海王巨坑），退潮抽水排干即触发爆窝盲盒；手握稀世海王或古董时，在东南码头与 **大金链 / 海味姐** 展开三轮竞价打脸，打出 **`亮出活体重量` / `请海味姐掌眼` / `揭秘盘坑出处`**，最高拍出 **`2.25×`** 市价。
 - **疯狂水世界「水上浮城」建造与自动化产线（6 大浅海设施）**：在浅海（`-2.15m ~ -0.04m`）铺设 **海上浮台**（可直接步行通行），并自由扩建 **漂流网墙**（每 8h 自动拦货盲盒）、**深海网箱**（投苗 36h 繁殖 ×3 海王）、**光伏淡化塔**（产淡水并令周边 14m 网箱提速 +25%）、**海产加工坊**（2 份鲜货封装 125 金豪华海味礼盒 + 每 16h 自动产箱）与 **海景直播亭**（全海产永久售价 +20%、每日直播带货与分红）。
@@ -66,7 +66,7 @@
 
 ```text
 CastawayTideGodot/
-├── project.godot               # Godot 4.8 GL Compatibility + 内置 CJK 字体配置 (v5.0.0-web)
+├── project.godot               # Godot 4.8 GL Compatibility + 内置 CJK 字体配置 (v5.1.0-web)
 ├── export_presets.cfg          # 单线程 Web (HTML5/WebGL) 发布预设
 ├── assets/
 │   ├── audio/                  # 6 条高质量 OGG Vorbis 立体声 BGM 与环境音 (.ogg，3.8 MB)
